@@ -1,0 +1,136 @@
+/* End-to-end smoke test against a running API. Run: npm run smoke (API on :3000) */
+const BASE = process.env.API || 'http://localhost:3000/api';
+let pass = 0, fail = 0;
+
+async function call(method: string, path: string, body?: any, token?: string) {
+  const r = await fetch(BASE + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let json: any = null;
+  try { json = await r.json(); } catch { /* empty */ }
+  return { status: r.status, json };
+}
+function check(name: string, cond: boolean, extra?: any) {
+  if (cond) { pass++; console.log('  PASS', name); }
+  else { fail++; console.log('  FAIL', name, extra !== undefined ? JSON.stringify(extra) : ''); }
+}
+const OFFSET = 5 + Math.floor(Math.random() * 600); // fresh dates each run so reruns don't collide
+function futureDate(n: number) {
+  // n-th non-Sunday day after a random start, so different n always give different dates
+  const d = new Date(Date.now() + 8 * 3600 * 1000 + OFFSET * 86400000);
+  let left = n;
+  while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 0) left--; }
+  while (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+(async () => {
+  const stamp = Date.now();
+  console.log('Auth / registration (UC-01, UC-02)');
+  let r = await call('POST', '/auth/register', { firstName: 'T', lastName: 'Weak', email: `w${stamp}@x.com`, password: 'weak', confirmPassword: 'weak', birthday: '1990-01-01' });
+  check('weak password rejected', r.status === 400, r.json);
+  const email = `p${stamp}@example.com`;
+  r = await call('POST', '/auth/register', { firstName: 'Test', lastName: `Patient${stamp}`, email, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1992-02-02', phone: '0917' });
+  check('patient registers', r.status === 201 && r.json.message === 'Registration Successful', r.json);
+  r = await call('POST', '/auth/login', { email, password: 'nope' });
+  check('invalid login rejected', r.status === 401);
+  r = await call('POST', '/auth/login', { email, password: 'Strong#123' });
+  check('patient logs in', r.status === 201 && !!r.json.token);
+  const pat = r.json.token;
+  const sec = (await call('POST', '/auth/login', { email: 'secretary@dentalflow.test', password: 'Secretary#123' })).json.token;
+  const den = (await call('POST', '/auth/login', { email: 'dentist1@dentalflow.test', password: 'Dentist#123' })).json.token;
+  check('secretary + dentist login', !!sec && !!den);
+
+  console.log('Booking (TC-001..006)');
+  r = await call('GET', '/appointments/mine');
+  check('TC-002 unauthenticated blocked', r.status === 401);
+  const dentists = (await call('GET', '/dentists?branchId=1', undefined, pat)).json;
+  const services = (await call('GET', '/services', undefined, pat)).json;
+  const dentistId = dentists[0].id, serviceId = services[0].id;
+  const date = futureDate(3);
+  let slots = (await call('GET', `/slots?dentistId=${dentistId}&date=${date}`, undefined, pat)).json;
+  check('slots listed', slots.slots.length > 0 && slots.slots.some((s: any) => s.available));
+  const time = slots.slots.find((s: any) => s.available).time;
+  r = await call('POST', '/appointments', { dentistId, date, startTime: time }, pat);
+  check('missing service prompts', r.status === 400, r.json);
+  r = await call('POST', '/appointments', { dentistId, serviceId, date, startTime: time }, pat);
+  check('TC-001 patient books slot', r.status === 201 && r.json.status === 'booked', r.json);
+  const apptId = r.json.id;
+  slots = (await call('GET', `/slots?dentistId=${dentistId}&date=${date}`, undefined, pat)).json;
+  check('booked slot now unavailable', slots.slots.find((s: any) => s.time === time).available === false);
+  r = await call('POST', '/appointments', { dentistId, serviceId, date, startTime: time }, pat);
+  check('TC-004 double booking blocked', r.status === 409, r.json);
+
+  console.log('Secretary management (TC-006, 011, 013)');
+  const dash = (await call('GET', '/dashboard', undefined, sec)).json;
+  check('dashboard loads incl. no-contact list', Array.isArray(dash.noContactInfo));
+  r = await call('PATCH', `/appointments/${apptId}/status`, { status: 'confirmed' }, sec);
+  check('secretary confirms', r.status === 200 && r.json.status === 'confirmed', r.json);
+  r = await call('POST', `/appointments/${apptId}/cancel`, undefined, sec);
+  check('cancel frees slot', r.status === 201 && r.json.status === 'cancelled');
+  let open = (await call('GET', `/appointments/open-slots?date=${date}`, undefined, sec)).json;
+  check('open slot listed for reassignment', open.some((a: any) => a.id === apptId), open);
+  const others = (await call('GET', '/patients?search=Garcia', undefined, sec)).json;
+  r = await call('POST', `/appointments/${apptId}/reassign`, { patientId: others[0].id }, sec);
+  check('reassign slot to another patient', r.status === 201 && r.json.patientId === others[0].id, r.json);
+  const reassignedId = r.json.id;
+  open = (await call('GET', `/appointments/open-slots?date=${date}`, undefined, sec)).json;
+  check('slot no longer open after reassign', !open.some((a: any) => a.id === apptId));
+  r = await call('PATCH', `/appointments/${reassignedId}/reschedule`, { date, startTime: '99:99' }, sec);
+  check('invalid slot rejected', r.status === 400);
+
+  console.log('Patient reschedule & own-data scope');
+  r = await call('POST', '/appointments', { dentistId, serviceId, date: futureDate(4), startTime: time }, pat);
+  const a2 = r.json.id;
+  r = await call('PATCH', `/appointments/${a2}/reschedule`, { date: futureDate(5), startTime: time }, pat);
+  check('patient reschedules', r.status === 200 && r.json.date === futureDate(5), r.json);
+  r = await call('POST', `/appointments/${reassignedId}/cancel`, undefined, pat);
+  check('patient cannot touch others appointment', r.status === 403, r.json);
+  r = await call('GET', '/patients', undefined, pat);
+  check('TC-016 patient denied staff patient list (403)', r.status === 403);
+  r = await call('GET', '/patients/me', undefined, pat);
+  check('patient sees own profile', r.status === 200 && r.json.firstName === 'Test');
+
+  console.log('Patient records (TC-017..019, 026..028)');
+  r = await call('GET', '/patients?search=zzzznotfound', undefined, sec);
+  check('TC-018 no match returns empty', r.status === 200 && r.json.length === 0);
+  r = await call('POST', '/patients', { firstName: 'Lara', lastName: `New${stamp}`, birthday: '1999-09-09', address: 'X', phone: '0999' }, sec);
+  check('TC-026 secretary creates patient', r.status === 201 && /^P-\d{6}$/.test(r.json.patientNo), r.json);
+  const newId = r.json.id;
+  r = await call('POST', '/patients', { firstName: 'Lara', lastName: `New${stamp}`, birthday: '1999-09-09' }, sec);
+  check('TC-027 duplicate detected', r.status === 409, r.json);
+  r = await call('POST', '/patients', { firstName: '', lastName: 'X' }, sec);
+  check('TC-028 validation errors', r.status === 400);
+  r = await call('PATCH', `/patients/${newId}`, { dentalChart: { '11': 'Cavity' }, allergies: 'Latex' }, sec);
+  check('update dental chart', r.status === 200 && r.json.dentalChart['11'] === 'Cavity');
+  r = await call('PATCH', `/patients/${newId}`, { dentalChart: {} }, den);
+  check('dentist cannot edit profile', r.status === 403);
+
+  console.log('Treatment notes (TC-023..025) + schedule (TC-029..030)');
+  r = await call('POST', `/patients/${newId}/notes`, { diagnosis: '', procedure: '' }, den);
+  check('TC-025 incomplete note rejected', r.status === 400);
+  r = await call('POST', `/patients/${newId}/notes`, { diagnosis: 'Caries 11', procedure: 'Composite filling', materials: 'Composite', nextSteps: 'Recall 6mo' }, den);
+  check('TC-023 dentist saves note', r.status === 201 && !!r.json.createdAt, r.json);
+  r = await call('POST', `/patients/99999/notes`, { diagnosis: 'a', procedure: 'b' }, den);
+  check('TC-024 note blocked for missing patient', r.status === 404);
+  r = await call('POST', `/patients/${newId}/notes`, { diagnosis: 'a', procedure: 'b' }, sec);
+  check('secretary cannot record clinical notes', r.status === 403);
+  await call('POST', `/patients/${newId}/notes`, { diagnosis: 'Second', procedure: 'Cleaning' }, den);
+  const rec = (await call('GET', `/patients/${newId}`, undefined, den)).json;
+  check('notes newest first', rec.notes.length === 2 && rec.notes[0].diagnosis === 'Second');
+  const sched = (await call('GET', `/appointments?date=${date}`, undefined, den)).json;
+  check('TC-029 dentist sees schedule in time order', Array.isArray(sched) && sched.every((a: any, i: number, arr: any[]) => i === 0 || arr[i - 1].startTime <= a.startTime));
+  const empty = (await call('GET', `/appointments?date=${futureDate(60)}`, undefined, den)).json;
+  check('TC-030 empty day returns empty list', Array.isArray(empty) && empty.length === 0);
+
+  console.log('Account deletion request (UC-10)');
+  r = await call('POST', '/patients/me/deletion-request', { reason: 'Moving away' }, pat);
+  check('patient submits deletion request', r.status === 201);
+  const dr = (await call('GET', '/deletion-requests', undefined, sec)).json;
+  check('secretary sees pending request', dr.length >= 1);
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();
