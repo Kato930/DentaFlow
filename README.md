@@ -1,4 +1,4 @@
-# App Name:🦷 DentaFlow 🦷 
+# App Name: DentaFlow 🦷 
 
 # Project Name: AI-Assisted Dental Clinic Management System
 
