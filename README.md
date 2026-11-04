@@ -1,8 +1,8 @@
-# 🦷 DentaFlow 🦷 
+# App Name:🦷 DentaFlow 🦷 
 
-# AI-Assisted Dental Clinic Management System
+# Project Name: AI-Assisted Dental Clinic Management System
 
-# By Gentle IT Innovation
+# By: Gentle IT Innovation
 
 An AI-Assisted desktop application designed to help dental clinics digitize patient records, streamline appointment management, and reduce missed appointments through predictive analytics and automated reminders.
 
