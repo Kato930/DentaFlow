@@ -7,10 +7,11 @@ import { AppModule } from './app.module';
 import { allSlots, fromMin, toMin, CLINIC, todayStr, weekday } from './common';
 import { Appointment, ApptStatus, Patient, Service, TreatmentNote, User } from './entities';
 import { PatientsService } from './patients';
+import { RiskService } from './risk/risk.service';
 
 /**
  * Fills the database with presentation data relative to TODAY, so the demo always looks "live":
- * today's schedule, a cancelled slot to reassign, a no-show, a "No Contact Info" patient, treatment notes.
+ * today's schedule, a cancelled slot (open), a no-show, a "No Contact Info" patient, treatment notes.
  *   npm run seed:demo           -> adds demo data once (skips if already added)
  *   npm run seed:demo -- --force -> adds it again (does not delete anything)
  */
@@ -66,6 +67,7 @@ async function main() {
   const tomorrow = nextOpenDay(addDays(today, 1));
   const dayAfter = nextOpenDay(addDays(tomorrow, 1));
   const lastDay = nextOpenDay(addDays(today, -1), -1);
+  const earlier = nextOpenDay(addDays(today, -15), -1);
   let seq = 0;
 
   const add = async (p: Patient, d: User, date: string, slotIdx: number, status: ApptStatus, svcIdx: number) => {
@@ -85,6 +87,8 @@ async function main() {
   await add(maria, dentist1, lastDay, 0, 'completed', 3);
   await add(carlo, dentist1, lastDay, 1, 'no_show', 1);
   await add(liza, dentist1, lastDay, 2, 'completed', 0);
+  await add(carlo, dentist1, earlier, 2, 'no_show', 0);   // second missed visit: Carlo becomes a high no-show risk
+  await add(maria, dentist1, earlier, 3, 'completed', 1);
   // today (dentist 1, branch 1)
   await add(maria, dentist1, today, 0, 'completed', 3);
   await add(carlo, dentist1, today, 1, 'confirmed', 1);
@@ -95,9 +99,13 @@ async function main() {
   // next days
   await add(ben, dentist1, tomorrow, 0, 'booked', 3);
   await add(liza, dentist1, tomorrow, 2, 'confirmed', 1);
-  await add(carlo, dentist1, tomorrow, 4, 'cancelled', 3); // future open slot: reassign it from the dashboard
+  await add(carlo, dentist1, tomorrow, 4, 'cancelled', 3); // future open slot, visible to the secretary
   await add(carlo, dentist1, dayAfter, 1, 'booked', 0);
   await add(maria, dentist1, dayAfter, 3, 'booked', 1);
+
+  // score every upcoming appointment from the history above (REQ-08)
+  const risk = app.get(RiskService);
+  for (const a of await appts.createQueryBuilder('a').where("a.status IN ('booked','confirmed')").andWhere('a.date >= :t', { t: today }).getMany()) await risk.refresh(a);
 
   // treatment notes (stamped at different times so "newest first" is visible)
   const note = async (p: Patient, diagnosis: string, procedure: string, materials: string, nextSteps: string, daysAgo: number) => {
@@ -110,7 +118,7 @@ async function main() {
   await note(ben, 'Early caries 11 and 21', 'Assessment, fluoride varnish', 'Fluoride varnish', 'Filling next visit', 7);
 
   console.log(`Demo data added.
-  Today (${today}): 6 appointments, 1 cancelled today, and an open slot tomorrow at ${slots[4]} (Carlo Mendoza cancelled) ready to reassign, 1 "No Contact Info" patient (Noel Bautista).
+  Today (${today}): 6 appointments, 1 cancelled today, and an open slot tomorrow at ${slots[4]} (Carlo Mendoza cancelled) (shown to the secretary as open), 1 "No Contact Info" patient (Noel Bautista).
   Log in as secretary@dentalflow.test / Secretary#123 and open the Dashboard.`);
   await app.close();
 }

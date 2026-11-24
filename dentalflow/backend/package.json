@@ -2,14 +2,15 @@
   "name": "dentalflow-backend",
   "version": "0.1.0",
   "private": true,
-"scripts": {
-  "build": "tsc -p tsconfig.json",
-  "start": "ts-node src/main.ts",
-  "start:dev": "node --watch -r ts-node/register src/main.ts",
-  "start:prod": "node dist/main.js",
-  "smoke": "ts-node test/smoke.ts",
-  "seed:demo": "ts-node src/demo-seed.ts"
-},
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "ts-node src/main.ts",
+    "start:dev": "node --watch -r ts-node/register src/main.ts",
+    "start:prod": "node dist/main.js",
+    "smoke": "ts-node test/smoke.ts",
+    "seed:demo": "ts-node src/demo-seed.ts",
+    "mailcheck": "ts-node test/mail-check.ts"
+  },
   "dependencies": {
     "@nestjs/common": "^10.4.0",
     "@nestjs/config": "^3.3.0",
@@ -34,6 +35,8 @@
     "@types/node": "^20.14.0",
     "@types/nodemailer": "^8.0.2",
     "ts-node": "^10.9.2",
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "smtp-server": "^3.14.0",
+    "@types/smtp-server": "^3.5.10"
   }
 }

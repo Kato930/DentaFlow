@@ -1,35 +1,41 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { age, ApiError, Appt, fmtDate, fmtStamp, fmtTime, get, Note, Patient, patch, post } from '../api';
-import { BookingForm, errText, Msg, PatientSearch, ScheduleView } from '../components';
+import { age, ApiError, Appt, fmtDate, fmtStamp, fmtTime, get, Note, openFile, Patient, patch, post } from '../api';
+import { errText, Msg, PatientSearch, RiskBadge, ScheduleView } from '../components';
 
 // ================= Secretary =================
 export function SecretaryDashboard() {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
-  const [assign, setAssign] = useState<Appt | null>(null);
-  const load = () => get('/dashboard').then(setD).catch((e) => setErr(errText(e)));
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
-
-  const doAssign = async (p: Patient) => {
-    if (!assign) return;
+  const [dels, setDels] = useState<any[]>([]);
+  const decide = async (id: number, approve: boolean) => {
+    try { await post(`/deletion-requests/${id}/clinical`, { approve }); setInfo(approve ? 'Clinical records will be deleted with the account.' : 'Clinical records will be kept (legal retention).'); load(); }
+    catch (e) { setErr(errText(e)); }
+  };
+  const load = () => {
+    get('/dashboard').then(setD).catch((e) => setErr(errText(e)));
+    get<any[]>('/deletion-requests').then(setDels).catch(() => undefined);
+  };
+  const sendReminders = async () => {
+    setErr(''); setInfo('');
     try {
-      await post(`/appointments/${assign.id}/reassign`, { patientId: p.id });
-      setInfo(`Slot reassigned to ${p.firstName} ${p.lastName}.`); setAssign(null); load();
+      const r = await post<{ sent: number; logged: number; failed: number; noContact: number }>('/reminders/run');
+      const n = r.sent + r.logged;
+      setInfo(`Reminders checked: ${n} sent${r.logged ? ' (printed to the API console: no SMTP server set)' : ''}, ${r.noContact} patient(s) without an email${r.failed ? `, ${r.failed} failed (will retry)` : ''}.`);
+      load();
     } catch (e) { setErr(errText(e)); }
   };
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
 
   return (
     <>
-      <h1>Dashboard</h1>
+      <div className="row between"><h1>Dashboard</h1><button className="secondary small" onClick={sendReminders}>Send due reminders now</button></div>
       <Msg kind="error">{err}</Msg><Msg kind="ok">{info}</Msg>
       {!d ? <p className="muted">Loading…</p> : (
         <>
           <div className="grid cols-3">
             <div className="card"><div className="stat">{d.todayTotal}</div><div className="muted">Appointments today</div></div>
             <div className="card"><div className="stat">{d.todayCancelled}</div><div className="muted">Cancelled today</div></div>
-            <div className="card"><div className="stat">{d.openSlots.length}</div><div className="muted">Open slots to reassign</div></div>
             <div className="card"><div className="stat">{d.pendingDeletionRequests}</div><div className="muted">Pending deletion requests</div></div>
           </div>
           <div className="grid cols-2">
@@ -39,22 +45,18 @@ export function SecretaryDashboard() {
                 <table><tbody>{d.next.map((a: Appt) => <tr key={a.id}><td>{fmtTime(a.startTime)}</td><td>{a.patientName}</td><td>{a.serviceName}</td></tr>)}</tbody></table>
               )}
             </div>
+          </div>
+          <div className="grid cols-2">
             <div className="card">
-              <h2>Open slots (cancelled)</h2>
-              {d.openSlots.length === 0 ? <div className="empty">No cancelled slots to reassign.</div> : (
-                <table><tbody>{d.openSlots.map((a: Appt) => (
-                  <tr key={a.id}><td>{fmtDate(a.date)} {fmtTime(a.startTime)}</td><td>{a.dentistName}</td>
-                    <td><button className="small" onClick={() => setAssign(a)}>Assign patient</button></td></tr>
+              <h2>High no-show risk</h2>
+              {d.highRisk.length === 0 ? <div className="empty">No high-risk appointments coming up.</div> : (
+                <table><tbody>{d.highRisk.map((a: Appt) => (
+                  <tr key={a.id}><td>{a.patientName}</td><td>{fmtDate(a.date)} {fmtTime(a.startTime)}</td><td><RiskBadge a={a} /> <span className="muted">{a.riskScore}</span></td></tr>
                 ))}</tbody></table>
               )}
+              <p className="muted">High-risk patients also get a reminder 48 hours before.</p>
             </div>
           </div>
-          {assign && (
-            <div className="card">
-              <div className="row between"><h2>Assign {fmtDate(assign.date)} {fmtTime(assign.startTime)} to…</h2><button className="secondary small" onClick={() => setAssign(null)}>Close</button></div>
-              <PatientSearch onSelect={doAssign} actionLabel="Assign" />
-            </div>
-          )}
           <div className="card">
             <h2>No contact info — follow up manually</h2>
             {d.noContactInfo.length === 0 ? <div className="empty">All upcoming patients have contact details.</div> : (
@@ -63,6 +65,21 @@ export function SecretaryDashboard() {
               ))}</tbody></table>
             )}
           </div>
+          {dels.length > 0 && (
+            <div className="card">
+              <h2>Account deletion requests (verified, on hold)</h2>
+              <table>
+                <thead><tr><th>Patient</th><th>Deletes on</th><th>Affidavit</th><th>Clinical records</th></tr></thead>
+                <tbody>{dels.map((r) => (
+                  <tr key={r.id}><td>{r.patientName}</td><td>{r.executeAfter ? fmtStamp(r.executeAfter) : '—'}</td>
+                    <td>{r.hasAffidavit ? <button className="small secondary" onClick={() => openFile(`/deletion-requests/${r.id}/affidavit`).catch((e) => setErr(errText(e)))}>View {r.affidavitName || 'affidavit'}</button> : <span className="muted">{r.includeClinicalRecords ? 'Missing' : 'Not needed'}</span>}</td>
+                    <td>{!r.includeClinicalRecords ? <span className="muted">Kept (not requested)</span> : r.clinicalDecision ? <span className={`badge ${r.clinicalDecision === 'approved' ? 'warn' : 'confirmed'}`}>{r.clinicalDecision === 'approved' ? 'Will be deleted' : 'Kept by law'}</span> : (
+                      <div className="row"><button className="small danger" disabled={!r.hasAffidavit} title={r.hasAffidavit ? '' : 'An affidavit is required'} onClick={() => decide(r.id, true)}>Approve deletion</button><button className="small secondary" onClick={() => decide(r.id, false)}>Keep (legal)</button></div>)}</td></tr>
+                ))}</tbody>
+              </table>
+              <p className="muted">Personal details are removed when the hold ends. Dental records are only deleted if the patient attached a signed affidavit and you approve here.</p>
+            </div>
+          )}
         </>
       )}
     </>
@@ -71,26 +88,6 @@ export function SecretaryDashboard() {
 
 export const SecretarySchedule = () => <ScheduleView role="secretary" />;
 export const DentistSchedule = () => <ScheduleView role="dentist" />;
-
-export function SecretaryBook() {
-  const [p, setP] = useState<Patient | null>(null);
-  return (
-    <>
-      <h1>Book for a patient</h1>
-      {!p ? (
-        <div className="card"><h2>1. Find the patient</h2>
-          <PatientSearch onSelect={setP} actionLabel="Select" />
-          <p className="muted">New patient? <Link to="../patients">Register them first</Link>.</p></div>
-      ) : (
-        <>
-          <div className="card row between"><span>Booking for <b>{p.firstName} {p.lastName}</b> ({p.patientNo})</span>
-            <button className="secondary small" onClick={() => setP(null)}>Change patient</button></div>
-          <BookingForm patientId={p.id} />
-        </>
-      )}
-    </>
-  );
-}
 
 // ================= Patient records =================
 const TEETH_TOP = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'];

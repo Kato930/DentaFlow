@@ -50,6 +50,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .badge.confirmed, .badge.completed { background: var(--ok-soft); color: var(--ok); }
 .badge.cancelled, .badge.no_show { background: var(--bad-soft); color: var(--bad); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.bad { background: var(--bad-soft); color: var(--bad); }
+.badge.sent, .badge.logged { background: var(--ok-soft); color: var(--ok); }
+.badge.failed { background: var(--bad-soft); color: var(--bad); }
+.badge.no_contact { background: var(--warn-soft); color: var(--warn); }
 
 .alert { padding: .6rem .9rem; border-radius: 8px; margin-bottom: .8rem; font-size: .92rem; }
 .alert.error { background: var(--bad-soft); color: var(--bad); }
