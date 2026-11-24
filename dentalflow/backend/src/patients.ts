@@ -122,16 +122,8 @@ export class PatientsService {
     }));
   }
 
-  async requestDeletion(patientId: number, d: Partial<DeletionRequest>) {
-    if (!String(d.reason || '').trim()) throw new BadRequestException('Please give a reason for deletion');
-    return this.deletions.save(this.deletions.create({
-      patientId, reason: d.reason, additionalRequests: d.additionalRequests,
-      includeClinicalRecords: !!d.includeClinicalRecords,
-    }));
-  }
-
   pendingDeletions() {
-    return this.deletions.find({ where: { status: 'pending' }, order: { createdAt: 'DESC' } });
+    return this.deletions.find({ where: { status: 'pending' }, order: { createdAt: 'DESC' } }); // verified requests in their hold
   }
 }
 
@@ -144,12 +136,6 @@ export class PatientsController {
   async me(@CurrentUser() u: AuthUser) {
     const p = await this.svc.byUser(u.id);
     return { ...p, notes: await this.svc.notesFor(p.id) };
-  }
-
-  @Roles('patient') @Post('patients/me/deletion-request')
-  async requestDeletion(@CurrentUser() u: AuthUser, @Body() body: any) {
-    const p = await this.svc.byUser(u.id);
-    return this.svc.requestDeletion(p.id, body);
   }
 
   // ---- staff ----
@@ -182,6 +168,4 @@ export class PatientsController {
     return this.svc.addNote(id, u.id, body);
   }
 
-  @Roles('secretary') @Get('deletion-requests')
-  deletions() { return this.svc.pendingDeletions(); }
 }

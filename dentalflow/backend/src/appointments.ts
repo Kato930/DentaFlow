@@ -8,7 +8,9 @@ import {
   allSlots, AuthUser, CLINIC, CurrentUser, fromMin, isValidDate, nowTimeStr, Roles, toMin,
   todayStr, weekday,
 } from './common';
-import { Appointment, ApptStatus, Branch, DeletionRequest, Patient, Service, User } from './entities';
+import { Appointment, ApptStatus, Branch, DeletionRequest, MailLog, Patient, Service, User } from './entities';
+import { NotifyService } from './reminders/notify.service';
+import { RiskService } from './risk/risk.service';
 
 const ACTIVE: ApptStatus[] = ['booked', 'confirmed'];
 
@@ -21,7 +23,16 @@ export class AppointmentsService {
     @InjectRepository(Service) private services: Repository<Service>,
     @InjectRepository(Branch) private branches: Repository<Branch>,
     @InjectRepository(DeletionRequest) private deletions: Repository<DeletionRequest>,
+    @InjectRepository(MailLog) private mailLogs: Repository<MailLog>,
+    private notify: NotifyService,
+    private risk: RiskService,
   ) {}
+
+  /** Score the appointment and email the patient. A mail problem never fails the booking. */
+  private async afterBooked(a: Appointment, updated = false) {
+    try { await this.risk.refresh(a); await this.notify.confirmation(a, updated); }
+    catch { /* logged by MailService */ }
+  }
 
   // ---------- reference data ----------
   listBranches() { return this.branches.find(); }
@@ -91,6 +102,7 @@ export class AppointmentsService {
     });
     try {
       const saved = await this.repo.save(appt);
+      await this.afterBooked(saved);
       return this.enrichOne(saved.id);
     } catch (e: any) {
       if (/unique|duplicate/i.test(String(e?.message))) {
@@ -175,6 +187,7 @@ export class AppointmentsService {
     a.slotKey = null; // frees the slot immediately (REQ-05)
     a.cancelledAt = new Date().toISOString();
     await this.repo.save(a);
+    try { await this.notify.slotOpen(a); } catch { /* logged by MailService */ } // REQ-07
     return this.enrichOne(a.id);
   }
 
@@ -198,10 +211,22 @@ export class AppointmentsService {
     a.status = 'booked';
     a.cancelledAt = null;
     a.slotKey = this.slotKey(dentistId, dto.date, dto.startTime);
+    a.reminder24SentAt = null; a.reminder48SentAt = null; // new time: reminders start over
     try { await this.repo.save(a); } catch (e: any) {
       if (/unique|duplicate/i.test(String(e?.message))) throw new ConflictException('That slot is no longer available. Please choose another.');
       throw e;
     }
+    await this.afterBooked(a, true);
+    return this.enrichOne(a.id);
+  }
+
+  /** The patient confirms they will attend (the reply to a reminder). */
+  async confirm(actor: AuthUser, id: number) {
+    const a = await this.load(actor, id);
+    if (a.status === 'confirmed') return this.enrichOne(a.id);
+    if (a.status !== 'booked') throw new BadRequestException(`A ${a.status} appointment cannot be confirmed`);
+    a.status = 'confirmed';
+    await this.repo.save(a);
     return this.enrichOne(a.id);
   }
 
@@ -259,7 +284,12 @@ export class AppointmentsService {
     const upcomingAll = await this.repo.createQueryBuilder('a')
       .where('a.date >= :today', { today }).andWhere("a.status IN ('booked','confirmed')").getMany();
     const upcoming = await this.enrich(upcomingAll);
+    const since = new Date(Date.now() - 24 * 3600_000);
     return {
+      highRisk: upcoming.filter((a) => a.riskLevel === 'high'), // REQ-09 / REQ-31
+      // reminder sent but the patient has not confirmed yet (REQ-13)
+      awaitingResponse: upcoming.filter((a) => a.status === 'booked' && a.reminder24SentAt),
+      mailFailedLast24h: await this.mailLogs.createQueryBuilder('m').where("m.status = 'failed'").andWhere('m.createdAt >= :since', { since }).getCount(),
       today,
       todayTotal: active.length,
       todayCancelled: todays.filter((a) => a.status === 'cancelled').length,
@@ -269,6 +299,13 @@ export class AppointmentsService {
       pendingDeletionRequests: await this.deletions.count({ where: { status: 'pending' } }),
     };
   }
+}
+
+/** The no-show score is for the clinic only: patients never see it. */
+function hideRisk<T>(u: AuthUser, r: T): T {
+  if (u.role !== 'patient') return r;
+  const strip = (a: any) => { const { riskScore, riskLevel, reminder24SentAt, reminder48SentAt, ...rest } = a; return rest; };
+  return (Array.isArray(r) ? r.map(strip) : strip(r)) as any;
 }
 
 @Controller()
@@ -284,18 +321,21 @@ export class AppointmentsController {
   }
 
   // patient
-  @Roles('patient') @Get('appointments/mine') mine(@CurrentUser() u: AuthUser) { return this.svc.mine(u.id); }
+  @Roles('patient') @Get('appointments/mine') async mine(@CurrentUser() u: AuthUser) { return hideRisk(u, await this.svc.mine(u.id)); }
+
+  @Roles('patient') @Post('appointments/:id/confirm')
+  async confirm(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) { return hideRisk(u, await this.svc.confirm(u, id)); }
 
   // patient + secretary can book
   @Roles('patient', 'secretary') @Post('appointments')
-  book(@CurrentUser() u: AuthUser, @Body() body: any) { return this.svc.book(u, body); }
+  async book(@CurrentUser() u: AuthUser, @Body() body: any) { return hideRisk(u, await this.svc.book(u, body)); }
 
   @Roles('patient', 'secretary') @Post('appointments/:id/cancel')
-  cancel(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) { return this.svc.cancel(u, id); }
+  async cancel(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) { return hideRisk(u, await this.svc.cancel(u, id)); }
 
   @Roles('patient', 'secretary') @Patch('appointments/:id/reschedule')
-  reschedule(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
-    return this.svc.reschedule(u, id, body);
+  async reschedule(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    return hideRisk(u, await this.svc.reschedule(u, id, body));
   }
 
   // staff

@@ -34,6 +34,12 @@ export function StatusBadge({ s }: { s: string }) {
   return <span className={`badge ${s}`}>{s.replace('_', '-')}</span>;
 }
 
+/** No-show risk flag for the secretary and dentist (REQ-09, REQ-31). Low risk shows nothing. */
+export function RiskBadge({ a }: { a: Appt }) {
+  if (!a.riskLevel || a.riskLevel === 'low' || !['booked', 'confirmed'].includes(a.status)) return null;
+  return <span className={`badge ${a.riskLevel === 'high' ? 'bad' : 'warn'}`} title={`No-show risk score ${a.riskScore}`}>{a.riskLevel === 'high' ? 'High no-show risk' : 'Medium risk'}</span>;
+}
+
 // ---------- slot picker ----------
 interface Slot { time: string; available: boolean }
 export function SlotPicker({ dentistId, date, value, onChange, refreshKey }: {
@@ -259,7 +265,7 @@ export function ScheduleView({ role }: { role: 'secretary' | 'dentist' }) {
                 {rows.map((a) => (
                   <tr key={a.id}>
                     <td>{fmtTime(a.startTime)}–{fmtTime(a.endTime)}</td>
-                    <td>{a.patientName} <span className="muted">{a.patientNo}</span>{a.noContactInfo && <> <span className="badge warn">No contact info</span></>}</td>
+                    <td>{a.patientName} <span className="muted">{a.patientNo}</span>{a.noContactInfo && <> <span className="badge warn">No contact info</span></>} <RiskBadge a={a} /></td>
                     <td>{a.serviceName}</td>
                     {role === 'secretary' && <td>{a.dentistName}</td>}
                     <td><StatusBadge s={a.status} /></td>
@@ -283,6 +289,7 @@ export function ScheduleView({ role }: { role: 'secretary' | 'dentist' }) {
                   <div key={a.id} className={`chip ${a.status}`}>
                     <b>{fmtTime(a.startTime)}</b> {a.patientName}<br /><span className="muted">{a.serviceName}</span>
                     {a.status !== 'booked' && <> · <StatusBadge s={a.status} /></>}
+                    {a.riskLevel === 'high' && ['booked', 'confirmed'].includes(a.status) && <> · <RiskBadge a={a} /></>}
                   </div>
                 ))}
               </div>

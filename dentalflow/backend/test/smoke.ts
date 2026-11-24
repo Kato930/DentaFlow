@@ -125,11 +125,56 @@ function futureDate(n: number) {
   const empty = (await call('GET', `/appointments?date=${futureDate(60)}`, undefined, den)).json;
   check('TC-030 empty day returns empty list', Array.isArray(empty) && empty.length === 0);
 
-  console.log('Account deletion request (UC-10)');
+  console.log('Account deletion with OTP (UC-10)');
+  r = await call('POST', '/patients/me/deletion-request', { reason: '' }, pat);
+  check('deletion form requires a reason', r.status === 400);
   r = await call('POST', '/patients/me/deletion-request', { reason: 'Moving away' }, pat);
-  check('patient submits deletion request', r.status === 201);
+  check('patient starts a deletion request (code is emailed)', r.status === 201 && r.json.status === 'awaiting_otp' && /\*\*\*@/.test(r.json.sentTo), r.json);
+  r = await call('POST', '/patients/me/deletion-request/verify', { otp: '000000' }, pat);
+  check('wrong code is rejected', r.status === 400, r.json);
+  r = await call('POST', '/patients/me/deletion-request/resend', undefined, pat);
+  check('resend is rate limited', r.status === 400, r.json);
   const dr = (await call('GET', '/deletion-requests', undefined, sec)).json;
-  check('secretary sees pending request', dr.length >= 1);
+  check('unverified request is not in the secretary queue', Array.isArray(dr) && !dr.some((x: any) => x.patientName.startsWith('Test Patient')));
+  r = await call('GET', '/patients/me/deletion-request', undefined, pat);
+  check('patient can read the request status', r.status === 200 && r.json.status === 'awaiting_otp');
+  r = await call('GET', '/patients/me/deletion-request', undefined, sec);
+  check('staff cannot use the patient deletion endpoints', r.status === 403);
+  r = await call('POST', '/patients/me/deletion-request/cancel', undefined, pat);
+  check('patient cancels the request', r.status === 201 && r.json.status === 'cancelled');
+
+  console.log('Reminders, no-show risk and email log (SMTP phase)');
+  r = await call('POST', '/appointments', { dentistId, serviceId, date: futureDate(8), startTime: time }, pat);
+  check('patient booking response hides the no-show score', r.status === 201 && r.json.riskScore === undefined && r.json.riskLevel === undefined, r.json);
+  const rem = r.json.id;
+  const mineList = (await call('GET', '/appointments/mine', undefined, pat)).json;
+  check('patient list hides risk and reminder fields', mineList.every((x: any) => x.riskScore === undefined && x.reminder24SentAt === undefined));
+  r = await call('POST', `/appointments/${rem}/confirm`, undefined, pat);
+  check('patient confirms attendance', r.status === 201 && r.json.status === 'confirmed', r.json);
+  r = await call('POST', `/appointments/${rem}/confirm`, undefined, sec);
+  check('secretary cannot use the patient confirm endpoint', r.status === 403);
+  const staffView = (await call('GET', `/appointments?date=${futureDate(8)}`, undefined, sec)).json;
+  check('staff see the risk score (new patient = neutral 25, low)', staffView.some((x: any) => x.id === rem && x.riskScore === 25 && x.riskLevel === 'low'), staffView.map((x: any) => [x.id, x.riskScore]));
+  r = await call('GET', '/reminders/log', undefined, sec);
+  check('secretary reads the email log (confirmation logged)', r.status === 200 && r.json.some((m: any) => m.kind === 'confirmation'), r.json?.slice?.(0, 2));
+  r = await call('GET', '/reminders/log', undefined, pat);
+  check('patient cannot read the email log', r.status === 403);
+  r = await call('GET', '/mail/status', undefined, sec);
+  check('secretary can check the SMTP status', r.status === 200 && typeof r.json.ok === 'boolean', r.json);
+  r = await call('GET', '/mail/status', undefined, pat);
+  check('patient cannot use the mail admin endpoints', r.status === 403);
+  r = await call('POST', '/mail/test', { to: 'not-an-email' }, sec);
+  check('mail test rejects a bad address', r.status === 400);
+  r = await call('POST', '/reminders/run', undefined, sec);
+  check('secretary can run due reminders', r.status === 201 && typeof r.json.checked === 'number', r.json);
+  r = await call('GET', '/jobs/reminders');
+  check('cron endpoint refuses a call without the secret', r.status === 401 || r.status === 503, r.status);
+  if (process.env.CRON_SECRET) {
+    const rr = await fetch(BASE + '/jobs/reminders', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } });
+    check('cron endpoint accepts the secret', rr.status === 200, rr.status);
+  }
+  const dash2 = (await call('GET', '/dashboard', undefined, sec)).json;
+  check('dashboard has high-risk and awaiting-response lists', Array.isArray(dash2.highRisk) && Array.isArray(dash2.awaitingResponse) && typeof dash2.mailFailedLast24h === 'number');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

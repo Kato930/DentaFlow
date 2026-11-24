@@ -1,4 +1,5 @@
 node_modules
 dist
 *.sqlite
-.env1
+.env
+.env.local

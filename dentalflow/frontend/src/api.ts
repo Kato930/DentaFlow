@@ -43,6 +43,12 @@ export interface Appt {
   status: 'booked' | 'confirmed' | 'cancelled' | 'completed' | 'no_show';
   patientName: string; patientNo?: string; patientPhone?: string; dentistName: string; serviceName: string;
   noContactInfo: boolean;
+  // staff only (the API hides these from patients)
+  riskScore?: number | null; riskLevel?: 'low' | 'medium' | 'high' | null; reminder24SentAt?: string | null;
+}
+export interface MailRow {
+  id: number; kind: string; status: 'sent' | 'logged' | 'failed' | 'no_contact'; toEmail: string | null; subject: string;
+  patientName: string; error: string | null; createdAt: string;
 }
 export interface Patient {
   id: number; patientNo: string; firstName: string; middleName?: string; lastName: string; sex?: string; birthday?: string;

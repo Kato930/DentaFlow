@@ -76,6 +76,29 @@ export class Appointment {
   @Column({ type: 'text', nullable: true }) notes: string;
   @Column({ nullable: true }) createdByUserId: number;
   @Column({ type: 'varchar', nullable: true }) cancelledAt: string | null;
+  // No-show prediction (REQ-08): 0-100 score and low/medium/high level, refreshed by the reminder job.
+  @Column({ type: 'int', nullable: true }) riskScore: number | null;
+  @Column({ type: 'varchar', nullable: true }) riskLevel: string | null;
+  // ISO timestamps of reminders already sent, so each reminder goes out once (REQ-10, REQ-11).
+  @Column({ type: 'varchar', nullable: true }) reminder24SentAt: string | null;
+  @Column({ type: 'varchar', nullable: true }) reminder48SentAt: string | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+export type MailKind = 'confirmation' | 'reminder_24h' | 'reminder_48h' | 'slot_open' | 'otp' | 'deletion' | 'test';
+export type MailStatus = 'sent' | 'logged' | 'failed' | 'no_contact';
+
+/** One row per email attempt: the reminder log (REQ-13). */
+@Entity('mail_log')
+export class MailLog {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() kind: MailKind;
+  @Column({ type: 'int', nullable: true }) appointmentId: number | null;
+  @Column({ type: 'int', nullable: true }) patientId: number | null;
+  @Column({ type: 'varchar', nullable: true }) toEmail: string | null;
+  @Column() subject: string;
+  @Column() status: MailStatus;
+  @Column({ type: 'text', nullable: true }) error: string | null;
   @CreateDateColumn() createdAt: Date;
 }
 
@@ -99,10 +122,31 @@ export class DeletionRequest {
   @Column({ type: 'text' }) reason: string;
   @Column({ type: 'text', nullable: true }) additionalRequests: string;
   @Column({ default: false }) includeClinicalRecords: boolean;
-  @Column({ default: 'pending' }) status: string; // pending | approved | denied
+  // awaiting_otp -> pending (24-hour hold) -> completed | cancelled | expired
+  @Column({ default: 'awaiting_otp' }) status: string;
+  @Column({ type: 'varchar', nullable: true }) otpHash: string | null;
+  @Column({ type: 'varchar', nullable: true }) otpExpiresAt: string | null;
+  @Column({ type: 'varchar', nullable: true }) otpSentAt: string | null;
+  @Column({ type: 'int', default: 0 }) otpAttempts: number;
+  @Column({ type: 'varchar', nullable: true }) verifiedAt: string | null;
+  @Column({ type: 'varchar', nullable: true }) executeAfter: string | null; // end of the hold
+  @Column({ type: 'varchar', nullable: true }) clinicalDecision: string | null; // approved | denied (secretary, only if clinical records were requested)
+  @Column({ type: 'varchar', nullable: true }) completedAt: string | null;
+  @Column({ type: 'text', nullable: true }) outcome: string | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
+/** Append-only record of privacy actions: who asked, what was decided, what was removed (UC-10). */
+@Entity('audit_log')
+export class AuditLog {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() action: string;
+  @Column({ type: 'int', nullable: true }) patientId: number | null;
+  @Column({ type: 'int', nullable: true }) actorUserId: number | null;
+  @Column({ type: 'text', nullable: true }) detail: string | null;
   @CreateDateColumn() createdAt: Date;
 }
 
 export const ALL_ENTITIES = [
-  Branch, Service, User, Patient, Appointment, TreatmentNote, DeletionRequest,
+  Branch, Service, User, Patient, Appointment, TreatmentNote, DeletionRequest, MailLog, AuditLog,
 ];

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { age, ApiError, Appt, fmtDate, fmtStamp, fmtTime, get, Note, Patient, patch, post } from '../api';
-import { BookingForm, errText, Msg, PatientSearch, ScheduleView } from '../components';
+import { age, ApiError, Appt, fmtDate, fmtStamp, fmtTime, get, MailRow, Note, Patient, patch, post } from '../api';
+import { BookingForm, errText, Msg, PatientSearch, RiskBadge, ScheduleView } from '../components';
 
 // ================= Secretary =================
 export function SecretaryDashboard() {
@@ -9,7 +9,35 @@ export function SecretaryDashboard() {
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
   const [assign, setAssign] = useState<Appt | null>(null);
-  const load = () => get('/dashboard').then(setD).catch((e) => setErr(errText(e)));
+  const [mail, setMail] = useState<MailRow[]>([]);
+  const [dels, setDels] = useState<any[]>([]);
+  const decide = async (id: number, approve: boolean) => {
+    try { await post(`/deletion-requests/${id}/clinical`, { approve }); setInfo(approve ? 'Clinical records will be deleted with the account.' : 'Clinical records will be kept (legal retention).'); load(); }
+    catch (e) { setErr(errText(e)); }
+  };
+  const [smtp, setSmtp] = useState<{ configured: boolean; ok: boolean; message: string } | null>(null);
+  const [testTo, setTestTo] = useState('');
+  const checkSmtp = () => get('/mail/status').then(setSmtp).catch(() => undefined);
+  const sendTest = async () => {
+    setErr(''); setInfo('');
+    try { const r = await post<{ status: string }>('/mail/test', { to: testTo }); setInfo(r.status === 'sent' ? `Test email sent to ${testTo}.` : r.status === 'logged' ? 'No SMTP server set: the test email was printed in the API console.' : 'The test email failed. See the status above.'); load(); checkSmtp(); }
+    catch (e) { setErr(errText(e)); }
+  };
+  const load = () => {
+    get('/dashboard').then(setD).catch((e) => setErr(errText(e)));
+    get<MailRow[]>('/reminders/log').then(setMail).catch(() => undefined);
+    get<any[]>('/deletion-requests').then(setDels).catch(() => undefined);
+  };
+  useEffect(() => { checkSmtp(); }, []);
+  const sendReminders = async () => {
+    setErr(''); setInfo('');
+    try {
+      const r = await post<{ sent: number; logged: number; failed: number; noContact: number }>('/reminders/run');
+      const n = r.sent + r.logged;
+      setInfo(`Reminders checked: ${n} sent${r.logged ? ' (printed to the API console: no SMTP server set)' : ''}, ${r.noContact} patient(s) without an email${r.failed ? `, ${r.failed} failed (will retry)` : ''}.`);
+      load();
+    } catch (e) { setErr(errText(e)); }
+  };
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
 
   const doAssign = async (p: Patient) => {
@@ -22,7 +50,7 @@ export function SecretaryDashboard() {
 
   return (
     <>
-      <h1>Dashboard</h1>
+      <div className="row between"><h1>Dashboard</h1><button className="secondary small" onClick={sendReminders}>Send due reminders now</button></div>
       <Msg kind="error">{err}</Msg><Msg kind="ok">{info}</Msg>
       {!d ? <p className="muted">Loading…</p> : (
         <>
@@ -55,12 +83,64 @@ export function SecretaryDashboard() {
               <PatientSearch onSelect={doAssign} actionLabel="Assign" />
             </div>
           )}
+          <div className="grid cols-2">
+            <div className="card">
+              <h2>High no-show risk</h2>
+              {d.highRisk.length === 0 ? <div className="empty">No high-risk appointments coming up.</div> : (
+                <table><tbody>{d.highRisk.map((a: Appt) => (
+                  <tr key={a.id}><td>{a.patientName}</td><td>{fmtDate(a.date)} {fmtTime(a.startTime)}</td><td><RiskBadge a={a} /> <span className="muted">{a.riskScore}</span></td></tr>
+                ))}</tbody></table>
+              )}
+              <p className="muted">High-risk patients also get a reminder 48 hours before.</p>
+            </div>
+            <div className="card">
+              <h2>Reminded, not confirmed yet</h2>
+              {d.awaitingResponse.length === 0 ? <div className="empty">Everyone reminded has confirmed.</div> : (
+                <table><tbody>{d.awaitingResponse.map((a: Appt) => (
+                  <tr key={a.id}><td>{a.patientName}</td><td>{fmtDate(a.date)} {fmtTime(a.startTime)}</td><td>{a.patientPhone || <span className="badge warn">No phone</span>}</td></tr>
+                ))}</tbody></table>
+              )}
+              <p className="muted">No reply to the reminder: call these patients.</p>
+            </div>
+          </div>
           <div className="card">
             <h2>No contact info — follow up manually</h2>
             {d.noContactInfo.length === 0 ? <div className="empty">All upcoming patients have contact details.</div> : (
               <table><tbody>{d.noContactInfo.map((a: Appt) => (
                 <tr key={a.id}><td>{a.patientName}</td><td>{fmtDate(a.date)} {fmtTime(a.startTime)}</td><td><span className="badge warn">No Contact Info</span></td></tr>
               ))}</tbody></table>
+            )}
+          </div>
+          {dels.length > 0 && (
+            <div className="card">
+              <h2>Account deletion requests (verified, on hold)</h2>
+              <table>
+                <thead><tr><th>Patient</th><th>Reason</th><th>Deletes on</th><th>Clinical records</th></tr></thead>
+                <tbody>{dels.map((r) => (
+                  <tr key={r.id}><td>{r.patientName}</td><td>{r.reason}</td><td>{r.executeAfter ? fmtStamp(r.executeAfter) : '—'}</td>
+                    <td>{!r.includeClinicalRecords ? <span className="muted">Kept (not requested)</span> : r.clinicalDecision ? <span className={`badge ${r.clinicalDecision === 'approved' ? 'warn' : 'confirmed'}`}>{r.clinicalDecision === 'approved' ? 'Will be deleted' : 'Kept by law'}</span> : (
+                      <div className="row"><button className="small danger" onClick={() => decide(r.id, true)}>Approve deletion</button><button className="small secondary" onClick={() => decide(r.id, false)}>Keep (legal)</button></div>)}</td></tr>
+                ))}</tbody>
+              </table>
+              <p className="muted">Personal details are removed when the hold ends. Clinical records are only deleted if you approve here.</p>
+            </div>
+          )}
+          <div className="card">
+            <h2>Email log</h2>
+            {smtp && <p className="row"><span className={`badge ${smtp.ok ? 'sent' : smtp.configured ? 'failed' : 'warn'}`}>{smtp.ok ? 'SMTP connected' : smtp.configured ? 'SMTP error' : 'SMTP not set'}</span> <span className="muted">{smtp.message}</span></p>}
+            <div className="row" style={{ marginBottom: '.75rem' }}>
+              <input style={{ maxWidth: 260 }} type="email" placeholder="your email, to send a test" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+              <button className="secondary small" onClick={sendTest} disabled={!testTo}>Send test email</button>
+            </div>
+            {d.mailFailedLast24h > 0 && <Msg kind="error">{d.mailFailedLast24h} email(s) failed in the last 24 hours. They are retried automatically.</Msg>}
+            {mail.length === 0 ? <div className="empty">No emails sent yet.</div> : (
+              <table>
+                <thead><tr><th>When</th><th>Type</th><th>To</th><th>Patient</th><th>Status</th></tr></thead>
+                <tbody>{mail.slice(0, 15).map((m) => (
+                  <tr key={m.id}><td>{fmtStamp(m.createdAt)}</td><td>{m.kind.replace('_', ' ')}</td><td>{m.toEmail || '—'}</td><td>{m.patientName}</td>
+                    <td><span className={`badge ${m.status}`} title={m.error || ''}>{m.status.replace('_', ' ')}</span></td></tr>
+                ))}</tbody>
+              </table>
             )}
           </div>
         </>

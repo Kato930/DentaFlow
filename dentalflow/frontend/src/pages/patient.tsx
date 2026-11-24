@@ -43,6 +43,9 @@ export function PatientAppointments() {
     if (!confirm('Cancel this appointment?')) return;
     try { await post(`/appointments/${a.id}/cancel`); setInfo('Appointment cancelled.'); load(); } catch (e) { setErr(errText(e)); }
   };
+  const confirmAttendance = async (a: Appt) => {
+    try { await post(`/appointments/${a.id}/confirm`); setInfo('Thank you! Your attendance is confirmed.'); load(); } catch (e) { setErr(errText(e)); }
+  };
   return (
     <>
       <h1>My appointments</h1>
@@ -59,6 +62,7 @@ export function PatientAppointments() {
                   <td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}</td>
                   <td><StatusBadge s={a.status} /></td>
                   <td>{active && <div className="row">
+                    {a.status === 'booked' && <button className="small" onClick={() => confirmAttendance(a)}>Confirm attendance</button>}
                     <button className="small secondary" onClick={() => setEditing(a)}>Reschedule</button>
                     <button className="small danger" onClick={() => cancel(a)}>Cancel</button></div>}</td>
                 </tr>
@@ -79,16 +83,21 @@ export function PatientProfile() {
   const [reason, setReason] = useState('');
   const [extra, setExtra] = useState('');
   const [clinical, setClinical] = useState(false);
-  useEffect(() => { get('/patients/me').then(setP).catch((e) => setErr(errText(e))); }, []);
+  const [otp, setOtp] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [del, setDel] = useState<{ status: string; executeAfter?: string; otpExpiresAt?: string } | null>(null);
+  const loadDel = () => get('/patients/me/deletion-request').then(setDel).catch(() => undefined);
+  useEffect(() => { get('/patients/me').then(setP).catch((e) => setErr(errText(e))); loadDel(); }, []);
 
-  const requestDelete = async () => {
-    setErr('');
-    try {
-      await post('/patients/me/deletion-request', { reason, additionalRequests: extra, includeClinicalRecords: clinical });
-      setInfo('Your deletion request was submitted. The clinic will review it; some clinical records may be retained as required by law.');
-      setShowDel(false);
-    } catch (e) { setErr(errText(e)); }
+  const run = async (fn: () => Promise<any>, ok?: string) => {
+    setErr(''); setInfo('');
+    try { const r = await fn(); if (ok) setInfo(ok); if (r?.sentTo) setSentTo(r.sentTo); await loadDel(); return r; }
+    catch (e) { setErr(errText(e)); }
   };
+  const startDelete = () => run(() => post('/patients/me/deletion-request', { reason, additionalRequests: extra, includeClinicalRecords: clinical }), 'We emailed you a 6-digit code.');
+  const verify = async () => { const r = await run(() => post('/patients/me/deletion-request/verify', { otp }), 'Verified. Please stop using this account while the request is held.'); if (r) { setOtp(''); setShowDel(false); } };
+  const resend = () => run(() => post('/patients/me/deletion-request/resend'), 'A new code was sent.');
+  const cancelDelete = () => { if (confirm('Cancel the deletion request and keep your account?')) run(() => post('/patients/me/deletion-request/cancel'), 'Deletion cancelled. Your account stays active.'); };
 
   return (
     <>
@@ -111,14 +120,27 @@ export function PatientProfile() {
           </div>
           <div className="card">
             <h2>Privacy</h2>
-            <p className="muted">You may request deletion of your account and personal information. Records the clinic is legally required to keep will be retained.</p>
-            {!showDel ? <button className="danger" onClick={() => setShowDel(true)}>Delete patient account</button> : (
+            <p className="muted">You may request deletion of your account and personal information. Records the clinic is legally required to keep will be retained without your name.</p>
+            {del?.status === 'pending' ? (
               <>
-                <div className="field"><label className="req">Reason for deletion</label><textarea value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-                <div className="field"><label>Additional requests</label><textarea value={extra} onChange={(e) => setExtra(e.target.value)} /></div>
-                <label><input type="checkbox" style={{ width: 'auto' }} checked={clinical} onChange={(e) => setClinical(e.target.checked)} /> Also request deletion of clinical records (may be partially denied; cannot be recovered)</label>
+                <Msg kind="ok">Your deletion request is verified and on hold until {del.executeAfter ? fmtStamp(del.executeAfter) : 'the holding period ends'}. Please stop using the account. You can still cancel before then.</Msg>
+                <button className="secondary" onClick={cancelDelete}>Cancel deletion request</button>
+              </>
+            ) : del?.status === 'awaiting_otp' ? (
+              <>
+                <p>Enter the 6-digit code we emailed{sentTo ? ` to ${sentTo}` : ''}. It expires in 10 minutes.</p>
+                <div className="row">
+                  <input style={{ maxWidth: 160, letterSpacing: '.3em', fontSize: '1.2rem' }} inputMode="numeric" maxLength={6} placeholder="000000" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} autoFocus />
+                  <button className="danger" onClick={verify} disabled={otp.length !== 6}>Verify and confirm deletion</button>
+                  <button className="secondary" onClick={resend}>Resend code</button>
+                  <button className="secondary" onClick={cancelDelete}>Cancel</button>
+                </div>
+              </>
+            ) : !showDel ? <button className="danger" onClick={() => setShowDel(true)}>Delete patient account</button> : (
+              <>
+                <label><input type="checkbox" style={{ width: 'auto' }} checked={clinical} onChange={(e) => setClinical(e.target.checked)} /> Also request deletion of clinical records (the clinic decides; some must be kept by law; cannot be recovered)</label>
                 <div className="row" style={{ marginTop: '.8rem' }}>
-                  <button className="danger" onClick={requestDelete}>Confirm deletion request</button>
+                  <button className="danger" onClick={startDelete} disabled={!reason.trim()}>Send me a verification code</button>
                   <button className="secondary" onClick={() => setShowDel(false)}>Cancel</button>
                 </div>
               </>
