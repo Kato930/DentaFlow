@@ -6,10 +6,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { AuthUser, CurrentUser, Roles } from './common';
 import { DeletionRequest, Patient, TreatmentNote, User } from './entities';
+import { ALLERGENS, normalizeChart, validateChart, validateConsent, validateExam, validateMedical } from './records/pda';
 
 const PROFILE_FIELDS = [
   'firstName', 'middleName', 'lastName', 'sex', 'birthday', 'address', 'email', 'phone',
-  'allergies', 'medicalHistory', 'dentalHistory', 'dentalChart', 'branchId',
+  'allergies', 'medicalHistory', 'dentalHistory', 'branchId',
+  // PDA Patient Information Record
+  'religion', 'nationality', 'nickname', 'occupation', 'dentalInsurance', 'insuranceEffectiveDate', 'homePhone', 'officePhone',
+  'faxNo', 'guardianName', 'guardianOccupation', 'referredBy', 'consultReason', 'previousDentist', 'lastDentalVisit',
 ] as const;
 
 @Injectable()
@@ -84,6 +88,7 @@ export class PatientsService {
   async get(id: number) {
     const p = await this.repo.findOne({ where: { id } });
     if (!p) throw new NotFoundException('No matching patient record was found');
+    p.dentalChart = normalizeChart(p.dentalChart); // charts saved before the PDA legend are shown in legend codes
     return p;
   }
 
@@ -100,6 +105,27 @@ export class PatientsService {
     this.validate(clean, false);
     Object.assign(p, clean);
     p.incomplete = !(p.phone || p.email) || !p.address;
+    return this.repo.save(p);
+  }
+
+  /**
+   * The clinical sections of the PDA form: medical history (page 1), informed consent (page 2) and the dental record
+   * chart with its examination sections (page 3). Secretary and dentist both fill these in.
+   */
+  async updateClinical(id: number, d: any) {
+    const p = await this.get(id);
+    if (d.dentalChart !== undefined) p.dentalChart = validateChart(d.dentalChart);
+    if (d.dentalExam !== undefined) p.dentalExam = validateExam(d.dentalExam);
+    if (d.consent !== undefined) p.consent = validateConsent(d.consent);
+    if (d.medical !== undefined) {
+      const m = validateMedical(d.medical);
+      p.medical = m;
+      // keep the short summaries (shown on the patient's own profile and in lists) in step with the questionnaire
+      const allergies = [...m.allergies.filter((a) => a !== ALLERGENS[ALLERGENS.length - 1]), ...(m.allergyOther ? [m.allergyOther] : [])];
+      p.allergies = allergies.join(', ') || (null as any);
+      const conds = [...m.conditions.filter((c) => c !== 'Other'), ...(m.conditionOther ? [m.conditionOther] : [])];
+      p.medicalHistory = conds.join(', ') || (null as any);
+    }
     return this.repo.save(p);
   }
 
@@ -158,6 +184,11 @@ export class PatientsController {
   @Roles('secretary') @Patch('patients/:id')
   update(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
     return this.svc.update(id, body);
+  }
+
+  @Roles('secretary', 'dentist') @Patch('patients/:id/clinical')
+  clinical(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    return this.svc.updateClinical(id, body);
   }
 
   @Roles('secretary', 'dentist') @Get('patients/:id/notes')

@@ -29,10 +29,12 @@ function futureDate(n: number) {
 (async () => {
   const stamp = Date.now();
   console.log('Auth / registration (UC-01, UC-02)');
-  let r = await call('POST', '/auth/register', { firstName: 'T', lastName: 'Weak', email: `w${stamp}@x.com`, password: 'weak', confirmPassword: 'weak', birthday: '1990-01-01' });
+  let r = await call('POST', '/auth/register', { firstName: 'T', lastName: 'NoTerms', email: `n${stamp}@x.com`, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1990-01-01' });
+  check('registration needs agreement to the Terms and Privacy Policy', r.status === 400 && /agree/i.test(JSON.stringify(r.json)), r.json);
+  r = await call('POST', '/auth/register', { firstName: 'T', lastName: 'Weak', email: `w${stamp}@x.com`, password: 'weak', confirmPassword: 'weak', birthday: '1990-01-01', acceptedTerms: true });
   check('weak password rejected', r.status === 400, r.json);
   const email = `p${stamp}@example.com`;
-  r = await call('POST', '/auth/register', { firstName: 'Test', lastName: `Patient${stamp}`, email, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1992-02-02', phone: '0917' });
+  r = await call('POST', '/auth/register', { firstName: 'Test', lastName: `Patient${stamp}`, email, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1992-02-02', phone: '0917', acceptedTerms: true, policyVersion: '2026-11-25' });
   check('patient registers', r.status === 201 && r.json.message === 'Registration Successful', r.json);
   r = await call('POST', '/auth/login', { email, password: 'nope' });
   check('invalid login rejected', r.status === 401);
@@ -90,7 +92,7 @@ function futureDate(n: number) {
   check('patient reschedules', r.status === 200 && r.json.date === futureDate(5), r.json);
   // a second patient books; the first patient must not be able to cancel it
   const email2 = `q${stamp}@example.com`;
-  await call('POST', '/auth/register', { firstName: 'Other', lastName: `Patient${stamp}`, email: email2, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1993-03-03', phone: '0918' });
+  await call('POST', '/auth/register', { firstName: 'Other', lastName: `Patient${stamp}`, email: email2, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1993-03-03', phone: '0918', acceptedTerms: true });
   const pat2 = (await call('POST', '/auth/login', { email: email2, password: 'Strong#123' })).json.token;
   const other = futureDate(3);
   const otherTime = (await call('GET', `/slots?dentistId=${dentistId}&date=${other}`, undefined, pat2)).json.slots.find((x: any) => x.available).time;
@@ -112,10 +114,36 @@ function futureDate(n: number) {
   check('TC-027 duplicate detected', r.status === 409, r.json);
   r = await call('POST', '/patients', { firstName: '', lastName: 'X' }, sec);
   check('TC-028 validation errors', r.status === 400);
-  r = await call('PATCH', `/patients/${newId}`, { dentalChart: { '11': 'Cavity' }, allergies: 'Latex' }, sec);
-  check('update dental chart', r.status === 200 && r.json.dentalChart['11'] === 'Cavity');
+  r = await call('PATCH', `/patients/${newId}`, { religion: 'Catholic', nationality: 'Filipino', guardianName: 'Ana New', dentalChart: { '11': 'D' } }, sec);
+  check('PDA information record fields saved', r.status === 200 && r.json.religion === 'Catholic' && r.json.guardianName === 'Ana New', r.json);
+  check('chart cannot be changed through the profile route', !r.json.dentalChart || !r.json.dentalChart['11'], r.json.dentalChart);
   r = await call('PATCH', `/patients/${newId}`, { dentalChart: {} }, den);
   check('dentist cannot edit profile', r.status === 403);
+
+  console.log('PDA dental chart, medical history and consent');
+  r = await call('PATCH', `/patients/${newId}/clinical`, { dentalChart: { '16': 'D Am', '55': 'X', '36': '✓', '48': 'xo' } }, den);
+  check('dentist fills the chart (permanent + temporary teeth, legend codes)', r.status === 200 && r.json.dentalChart['16'] === 'D Am' && r.json.dentalChart['55'] === 'X' && r.json.dentalChart['48'] === 'XO', r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { dentalChart: { '16': 'Cavity' } }, sec);
+  check('words that are not PDA legend codes are refused', r.status === 400, r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { dentalChart: { '99': 'D' } }, sec);
+  check('tooth numbers off the chart are refused', r.status === 400, r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { dentalExam: { examDate: '2026-11-25', xray: ['Panoramic'], perio: ['Gingivitis'], occlusion: ['Overbite'], appliances: ['Orthodontic'], tmd: ['Clicking'] } }, sec);
+  check('secretary records the examination sections', r.status === 200 && r.json.dentalExam.perio[0] === 'Gingivitis', r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { dentalExam: { perio: ['Made up'] } }, sec);
+  check('exam options must come from the template', r.status === 400, r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { medical: { q: { goodHealth: 'yes', tobacco: 'no' }, allergies: ['Latex', 'Aspirin'], conditions: ['Diabetes', 'Asthma'], bloodType: 'O+', bloodPressure: '120/80' } }, den);
+  check('medical history saved and summaries synced', r.status === 200 && r.json.allergies === 'Latex, Aspirin' && r.json.medicalHistory === 'Diabetes, Asthma', r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { medical: { q: { goodHealth: 'maybe' } } }, sec);
+  check('medical questions accept only Yes or No', r.status === 400, r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { consent: { understood: true, signedBy: 'Lara New', signerRole: 'Patient', signedAt: '2026-11-25', initials: ['Dentures'] } }, sec);
+  check('consent cannot be marked signed until every paragraph is initialed', r.status === 400, r.json);
+  const allSections = ['Treatment to be done', 'Drugs & medications', 'Changes in treatment plan', 'Radiograph', 'Removal of teeth', 'Crowns (caps) & bridges', 'Endodontics (root canal)', 'Periodontal disease', 'Fillings', 'Dentures'];
+  r = await call('PATCH', `/patients/${newId}/clinical`, { consent: { understood: true, signedBy: 'Lara New', signerRole: 'Patient', signedAt: '2026-11-25', initials: allSections, dentistName: 'Dr. Joseph Dentist', dentistSigned: true } }, sec);
+  check('consent recorded as signed', r.status === 200 && r.json.consent.understood === true && r.json.consent.initials.length === 10, r.json);
+  r = await call('PATCH', `/patients/${newId}/clinical`, { dentalChart: { '11': 'D' } }, pat);
+  check('patients cannot use the clinical record route', r.status === 403, r.json);
+  r = await call('GET', `/patients/${newId}`, undefined, den);
+  check('dentist can read the whole PDA record', r.status === 200 && r.json.consent && r.json.medical && r.json.dentalExam, Object.keys(r.json));
 
   console.log('Treatment notes (TC-023..025) + schedule (TC-029..030)');
   r = await call('POST', `/patients/${newId}/notes`, { diagnosis: '', procedure: '' }, den);

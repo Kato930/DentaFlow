@@ -134,7 +134,7 @@ const check = (name: string, ok: boolean, extra?: any) => {
   const noteRepo: any = app.get(getRepositoryToken(TreatmentNote));
   const auditRepo: any = app.get(getRepositoryToken(AuditLog));
   const reg = async (first: string, email: string) => {
-    await auth.register({ firstName: first, lastName: 'Del', email, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1990-01-01', branchId: 1 } as any);
+    await auth.register({ firstName: first, lastName: 'Del', email, password: 'Strong#123', confirmPassword: 'Strong#123', birthday: '1990-01-01', branchId: 1, acceptedTerms: true, policyVersion: '2026-11-25' } as any);
     const u: any = await userRepo.findOne({ where: { email } });
     return { id: u.id, role: 'patient' as const, email };
   };

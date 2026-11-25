@@ -44,7 +44,7 @@ export class SeedService implements OnApplicationBootstrap {
       {
         patientNo: 'P-000001', userId: patientUser.id, branchId: 1, firstName: 'Juan', lastName: 'Dela Cruz', sex: 'Male',
         birthday: '1995-03-14', address: 'Dasmariñas, Cavite', email: 'patient@dentalflow.test', phone: '0917-123-4567',
-        allergies: 'Penicillin', medicalHistory: 'None', dentalHistory: 'Cleaning 2025', dentalChart: { '16': 'Filled', '26': 'Cavity' }, incomplete: false,
+        allergies: 'Penicillin', medicalHistory: 'None', dentalHistory: 'Cleaning 2025', dentalChart: { '16': 'Co', '26': 'D' }, incomplete: false,
       },
       {
         patientNo: 'P-000002', branchId: 1, firstName: 'Ana', middleName: 'Lopez', lastName: 'Santos', sex: 'Female',

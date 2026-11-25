@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Role } from './api';
 import { homeFor, useAuth } from './auth';
 import { Layout } from './components';
+import { TermsPage } from './policy';
 import { Login, Register } from './pages/auth';
 import { PatientAppointments, PatientBook, PatientHome, PatientProfile } from './pages/patient';
 import { DentistSchedule, PatientsPage, SecretaryDashboard, SecretarySchedule } from './pages/staff';
@@ -22,6 +23,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/terms" element={<TermsPage />} />
 
       <Route path="/patient" element={<Guard role="patient"><Layout links={[['/patient', 'Home'], ['/patient/book', 'Book'], ['/patient/appointments', 'My appointments'], ['/patient/profile', 'My profile']]} /></Guard>}>
         <Route index element={<PatientHome />} />

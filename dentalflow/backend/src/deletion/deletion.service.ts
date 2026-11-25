@@ -239,7 +239,10 @@ export class DeletionService {
     if (clinicalGone) {
       await this.notes.delete({ patientId: patient.id });
       patient.allergies = null as any; patient.medicalHistory = null as any; patient.dentalHistory = null as any; patient.dentalChart = {} as any;
+      for (const f of ['consultReason', 'previousDentist', 'lastDentalVisit', 'medical', 'consent', 'dentalExam']) (patient as any)[f] = null;
     }
+    // personal details from the PDA information record always go, whatever happens to the clinical records
+    for (const f of ['religion', 'nationality', 'nickname', 'occupation', 'dentalInsurance', 'insuranceEffectiveDate', 'homePhone', 'officePhone', 'faxNo', 'guardianName', 'guardianOccupation', 'referredBy']) (patient as any)[f] = null;
     await this.patients.save(patient);
     r.status = 'completed'; r.completedAt = new Date().toISOString();
     r.outcome = clinicalGone ? 'Account and personal details deleted, including clinical records (approved).' : 'Account and personal details deleted. Clinical records retained without identity as required by law.';

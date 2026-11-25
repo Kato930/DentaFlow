@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { age, ApiError, Appt, fmtDate, fmtStamp, fmtTime, get, Note, openFile, Patient, patch, post } from '../api';
 import { errText, Msg, PatientSearch, RiskBadge, ScheduleView } from '../components';
+import { ChartForm, ConsentForm, InfoView, MedicalForm } from './record';
 
 // ================= Secretary =================
 export function SecretaryDashboard() {
@@ -90,29 +91,7 @@ export const SecretarySchedule = () => <ScheduleView role="secretary" />;
 export const DentistSchedule = () => <ScheduleView role="dentist" />;
 
 // ================= Patient records =================
-const TEETH_TOP = ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'];
-const TEETH_BOTTOM = ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'];
-const CONDITIONS = ['', 'Cavity', 'Filled', 'Crown', 'Root canal', 'Missing', 'Needs extraction'];
-
-function DentalChart({ chart, editable, onChange }: { chart: Record<string, string>; editable: boolean; onChange?: (c: Record<string, string>) => void }) {
-  const row = (teeth: string[]) => (
-    <div className="tooth-grid" style={{ gridTemplateColumns: 'repeat(16, 1fr)', marginBottom: '.5rem' }}>
-      {teeth.map((t) => (
-        <div key={t} className={`tooth ${chart[t] ? 'has' : ''}`}>
-          <b>{t}</b>
-          {editable ? (
-            <select value={chart[t] || ''} onChange={(e) => { const c = { ...chart }; if (e.target.value) c[t] = e.target.value; else delete c[t]; onChange?.(c); }}>
-              {CONDITIONS.map((c) => <option key={c} value={c}>{c || '—'}</option>)}
-            </select>
-          ) : (chart[t] || '—')}
-        </div>
-      ))}
-    </div>
-  );
-  return <div style={{ overflowX: 'auto' }}><div style={{ minWidth: 900 }}>{row(TEETH_TOP)}{row(TEETH_BOTTOM)}</div></div>;
-}
-
-type Full = Patient & { notes: Note[] };
+type Full = Patient & Record<string, any> & { notes: Note[] };
 
 function PatientForm({ initial, onSaved }: { initial?: Full; onSaved: (p: Patient) => void }) {
   const [f, setF] = useState<any>(initial || { sex: '' });
@@ -150,9 +129,34 @@ function PatientForm({ initial, onSaved }: { initial?: Full; onSaved: (p: Patien
         <div className="field"><label>Email</label><input type="email" value={f.email || ''} onChange={set('email')} /></div>
         <div className="field"><label>Address</label><input value={f.address || ''} onChange={set('address')} /></div>
       </div>
-      <div className="field"><label>Allergies</label><input value={f.allergies || ''} onChange={set('allergies')} /></div>
-      <div className="field"><label>Medical history</label><textarea value={f.medicalHistory || ''} onChange={set('medicalHistory')} /></div>
-      <div className="field"><label>Dental history</label><textarea value={f.dentalHistory || ''} onChange={set('dentalHistory')} /></div>
+      <h3>Patient information record</h3>
+      <div className="form-grid">
+        <div className="field"><label>Nickname</label><input value={f.nickname || ''} onChange={set('nickname')} /></div>
+        <div className="field"><label>Religion</label><input value={f.religion || ''} onChange={set('religion')} /></div>
+        <div className="field"><label>Nationality</label><input value={f.nationality || ''} onChange={set('nationality')} /></div>
+        <div className="field"><label>Occupation</label><input value={f.occupation || ''} onChange={set('occupation')} /></div>
+        <div className="field"><label>Home no.</label><input value={f.homePhone || ''} onChange={set('homePhone')} /></div>
+        <div className="field"><label>Office no.</label><input value={f.officePhone || ''} onChange={set('officePhone')} /></div>
+        <div className="field"><label>Fax no.</label><input value={f.faxNo || ''} onChange={set('faxNo')} /></div>
+        <div className="field"><label>Dental insurance</label><input value={f.dentalInsurance || ''} onChange={set('dentalInsurance')} /></div>
+        <div className="field"><label>Effective date</label><input type="date" value={f.insuranceEffectiveDate || ''} onChange={set('insuranceEffectiveDate')} /></div>
+      </div>
+      <h3>For minors</h3>
+      <div className="form-grid">
+        <div className="field"><label>Parent / guardian’s name</label><input value={f.guardianName || ''} onChange={set('guardianName')} /></div>
+        <div className="field"><label>Occupation</label><input value={f.guardianOccupation || ''} onChange={set('guardianOccupation')} /></div>
+      </div>
+      <div className="form-grid">
+        <div className="field"><label>Whom may we thank for referring you?</label><input value={f.referredBy || ''} onChange={set('referredBy')} /></div>
+        <div className="field"><label>Reason for dental consultation</label><input value={f.consultReason || ''} onChange={set('consultReason')} /></div>
+      </div>
+      <h3>Dental history</h3>
+      <div className="form-grid">
+        <div className="field"><label>Previous dentist: Dr.</label><input value={f.previousDentist || ''} onChange={set('previousDentist')} /></div>
+        <div className="field"><label>Last dental visit</label><input value={f.lastDentalVisit || ''} onChange={set('lastDentalVisit')} placeholder="e.g. March 2026" /></div>
+      </div>
+      <div className="field"><label>Other dental history notes</label><textarea value={f.dentalHistory || ''} onChange={set('dentalHistory')} /></div>
+      <p className="muted">Allergies and the medical history questionnaire are filled in on the Medical history tab of the patient’s record.</p>
       <button disabled={busy}>{busy ? 'Saving…' : initial ? 'Save changes' : 'Create patient'}</button>
     </form>
   );
@@ -164,20 +168,16 @@ function PatientRecord({ id, role, onBack }: { id: number; role: 'secretary' | '
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
   const [editing, setEditing] = useState(false);
-  const [chart, setChart] = useState<Record<string, string> | null>(null);
+  const [tab, setTab] = useState<'info' | 'medical' | 'consent' | 'chart' | 'notes' | 'visits'>('info');
   const [note, setNote] = useState({ diagnosis: '', procedure: '', materials: '', nextSteps: '' });
   const [showNote, setShowNote] = useState(false);
 
   const load = () => {
-    get<Full>(`/patients/${id}`).then((r) => { setP(r); setChart(r.dentalChart || {}); }).catch((e) => setErr(errText(e)));
+    get<Full>(`/patients/${id}`).then((r) => setP(r)).catch((e) => setErr(errText(e)));
     get<Appt[]>(`/appointments?patientId=${id}`).then(setAppts).catch(() => undefined);
   };
   useEffect(load, [id]); // eslint-disable-line
 
-  const saveChart = async () => {
-    setErr(''); setInfo('');
-    try { await patch(`/patients/${id}`, { dentalChart: chart }); setInfo('Record Updated'); load(); } catch (e) { setErr(errText(e)); }
-  };
   const saveNote = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setInfo('');
     if (!note.diagnosis.trim() || !note.procedure.trim()) { setErr('Please enter the diagnosis and procedure before saving.'); return; }
@@ -208,15 +208,16 @@ function PatientRecord({ id, role, onBack }: { id: number; role: 'secretary' | '
           <div><div className="muted">Allergies</div>{p.allergies || '—'}</div>
         </div>
       </div>
-      <div className="grid cols-2">
-        <div className="card"><h3>Medical history</h3><p>{p.medicalHistory || '—'}</p></div>
-        <div className="card"><h3>Dental history</h3><p>{p.dentalHistory || '—'}</p></div>
+      <div className="toggle" style={{ margin: '.2rem 0 .8rem', flexWrap: 'wrap' }}>
+        {([['info', 'Patient information'], ['medical', 'Medical history'], ['consent', 'Informed consent'], ['chart', 'Dental chart'], ['notes', 'Treatment notes'], ['visits', 'Appointments']] as const).map(([k, label]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+        ))}
       </div>
-      <div className="card">
-        <div className="row between"><h2>Dental chart</h2>{role === 'secretary' && <button onClick={saveChart}>Update dental record</button>}</div>
-        <DentalChart chart={chart || {}} editable={role === 'secretary'} onChange={setChart} />
-      </div>
-      <div className="card">
+      {tab === 'info' && <InfoView p={p} />}
+      {tab === 'medical' && <MedicalForm key={`m${p.id}`} p={p} onSaved={load} />}
+      {tab === 'consent' && <ConsentForm key={`c${p.id}`} p={p} onSaved={load} />}
+      {tab === 'chart' && <ChartForm key={`d${p.id}`} p={p} onSaved={load} />}
+      {tab === 'notes' && <div className="card">
         <div className="row between"><h2>Treatment notes</h2>{role === 'dentist' && !showNote && <button onClick={() => setShowNote(true)}>+ Add note</button>}</div>
         {showNote && (
           <form onSubmit={saveNote} className="card" style={{ background: '#fafcfc' }}>
@@ -234,15 +235,15 @@ function PatientRecord({ id, role, onBack }: { id: number; role: 'secretary' | '
             {n.materials && <><br /><b>Materials:</b> {n.materials}</>}{n.nextSteps && <><br /><b>Next steps:</b> {n.nextSteps}</>}
           </div>
         ))}
-      </div>
-      <div className="card">
+      </div>}
+      {tab === 'visits' && <div className="card">
         <h2>Appointment history</h2>
         {appts.length === 0 ? <div className="empty">No appointments.</div> : (
           <table><tbody>{[...appts].reverse().map((a) => (
             <tr key={a.id}><td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}</td><td><span className={`badge ${a.status}`}>{a.status.replace('_', '-')}</span></td></tr>
           ))}</tbody></table>
         )}
-      </div>
+      </div>}
     </>
   );
 }

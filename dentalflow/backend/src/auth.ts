@@ -4,7 +4,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
 import { Repository } from 'typeorm';
 import { AuthUser, CurrentUser, JWT_SECRET, Public } from './common';
 import { Patient, User } from './entities';
@@ -29,6 +29,8 @@ export class RegisterDto {
   @IsOptional() @IsString() allergies?: string;
   @IsOptional() @IsString() medicalHistory?: string;
   @IsOptional() branchId?: number;
+  @IsOptional() @IsBoolean() acceptedTerms?: boolean;
+  @IsOptional() @IsString() policyVersion?: string;
 }
 
 export class LoginDto {
@@ -51,6 +53,7 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
+    if (dto.acceptedTerms !== true) throw new BadRequestException('Please agree to the Terms and Conditions and Privacy Policy to create an account');
     if (!PASSWORD_RULE.test(dto.password)) throw new BadRequestException(PASSWORD_MSG);
     if (dto.password !== dto.confirmPassword) throw new BadRequestException('Passwords do not match');
     const email = dto.email.trim().toLowerCase();
@@ -69,6 +72,7 @@ export class AuthService {
     if (patient && !patient.userId) {
       patient.userId = user.id;
       patient.email = patient.email || email;
+      patient.termsAcceptedAt = new Date().toISOString(); patient.policyVersion = String(dto.policyVersion || '').slice(0, 20);
       await this.patients.save(patient);
     } else {
       await this.patientsSvc.create({
@@ -76,6 +80,7 @@ export class AuthService {
         firstName: dto.firstName, middleName: dto.middleName, lastName: dto.lastName,
         sex: dto.sex, birthday: dto.birthday, address: dto.address, email, phone: dto.phone,
         allergies: dto.allergies, medicalHistory: dto.medicalHistory,
+        termsAcceptedAt: new Date().toISOString(), policyVersion: String(dto.policyVersion || '').slice(0, 20),
       });
     }
     return { message: 'Registration Successful' };

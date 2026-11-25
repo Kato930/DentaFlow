@@ -52,7 +52,30 @@ export class Patient {
   @Column({ type: 'text', nullable: true }) allergies: string;
   @Column({ type: 'text', nullable: true }) medicalHistory: string;
   @Column({ type: 'text', nullable: true }) dentalHistory: string;
-  // FDI tooth number -> condition, e.g. { "11": "Cavity", "36": "Filled" }
+  // set when the patient accepts the Terms and Conditions and Privacy Policy at sign-up
+  @Column({ type: 'varchar', nullable: true }) termsAcceptedAt: string;
+  @Column({ type: 'varchar', nullable: true }) policyVersion: string;
+  // PDA "Patient Information Record" fields that are not covered above
+  @Column({ type: 'varchar', nullable: true }) religion: string;
+  @Column({ type: 'varchar', nullable: true }) nationality: string;
+  @Column({ type: 'varchar', nullable: true }) nickname: string;
+  @Column({ type: 'varchar', nullable: true }) occupation: string;
+  @Column({ type: 'varchar', nullable: true }) dentalInsurance: string;
+  @Column({ type: 'varchar', nullable: true }) insuranceEffectiveDate: string;
+  @Column({ type: 'varchar', nullable: true }) homePhone: string;
+  @Column({ type: 'varchar', nullable: true }) officePhone: string;
+  @Column({ type: 'varchar', nullable: true }) faxNo: string;
+  @Column({ type: 'varchar', nullable: true }) guardianName: string;
+  @Column({ type: 'varchar', nullable: true }) guardianOccupation: string;
+  @Column({ type: 'varchar', nullable: true }) referredBy: string;
+  @Column({ type: 'varchar', nullable: true }) consultReason: string;
+  @Column({ type: 'varchar', nullable: true }) previousDentist: string;
+  @Column({ type: 'varchar', nullable: true }) lastDentalVisit: string;
+  // PDA medical history questionnaire, informed consent record and intraoral exam sections (validated in records/pda.ts)
+  @Column({ type: 'simple-json', nullable: true }) medical: any;
+  @Column({ type: 'simple-json', nullable: true }) consent: any;
+  @Column({ type: 'simple-json', nullable: true }) dentalExam: any;
+  // FDI tooth number -> PDA legend code(s), e.g. { "16": "D", "36": "Am Co", "55": "X" } (permanent 11-48, temporary 51-85)
   @Column({ type: 'simple-json', nullable: true }) dentalChart: Record<string, string>;
   @Column({ default: false }) incomplete: boolean; // REQ-21
   @CreateDateColumn() createdAt: Date;

@@ -60,6 +60,22 @@ backend/src/
 ```
 New features go in their own folder with a `<name>.module.ts`, `<name>.service.ts` and `<name>.controller.ts`.
 
+### Patient record on the PDA template
+
+The patient record follows the clinic's own paper template, the Philippine Dental Association Dental Chart, in tabs:
+- **Patient information:** the Patient Information Record and dental history (page 1). The secretary edits it from *Edit profile*.
+- **Medical history:** physician, the yes/no questions, allergies, women-only questions, blood type and pressure, and the conditions checklist (page 1). Secretary and dentist can fill it in.
+- **Informed consent:** records that each of the 10 paragraphs was initialed and the form signed by the patient or guardian and the dentist (page 2). The signed paper form stays in the file.
+- **Dental chart:** the intraoral examination (page 3): permanent teeth 11-48 and temporary teeth 51-85, the PDA legend codes (✓ D M MO Im Sp Rf Un, Am Co JC Ab Att P In Imp S Rm, X XO), X-ray taken, periodontal screening, occlusion, appliances and TMD. Secretary and dentist can fill it in.
+
+The server accepts only values that appear on the template (`backend/src/records/pda.ts`). Deleting an account clears the personal fields; the clinical sections are removed only when the clinic approved deleting dental records.
+
+### Terms and Conditions and Privacy Policy
+
+One document with two parts. The login page has a link to it (`/terms`). The sign-up form has an "I agree to the Terms and Conditions and Privacy Policy" tick box whose highlighted text opens the same text in a pop-up; **Sign up** stays disabled until it is ticked, and the server refuses a registration without it. The acceptance date and policy version are saved on the patient record.
+
+**Before going live:** open `frontend/src/policy.tsx`, replace the bracketed clinic details (address, data protection officer, email, phone), and have the wording reviewed by the clinic's data protection officer. Change `POLICY_VERSION` whenever the text changes.
+
 ### Deletion scope and the affidavit
 
 The patient chooses what to delete:
@@ -151,7 +167,7 @@ The open slot and tomorrow's schedule still work.
 
 ```bash
 cd backend && npm start        # in one terminal
-npm run smoke                  # in another: 58 end-to-end checks mapped to the paper's test cases
+npm run smoke                  # in another: 71 end-to-end checks mapped to the paper's test cases
 npm run mailcheck              # 44 checks: email, reminders, risk, account deletion (own database, local SMTP)
 # if your backend/.env has SMTP set, start the API for `npm run smoke` with SMTP_HOST empty (SMTP_HOST= npm start)
 ```

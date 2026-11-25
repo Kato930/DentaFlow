@@ -56,12 +56,12 @@ async function main() {
       allergies: 'None', medicalHistory: 'None', dentalHistory: 'Regular check-ups', dentalChart: {}, ...extra,
     }, { force: true });
 
-  const maria = await mk('Maria', 'Santos', '1990-05-12', 'Female', { email: 'maria.demo@example.com', phone: '0917-111-2222', allergies: 'Penicillin', dentalChart: { '16': 'Filled', '36': 'Cavity' } });
-  const carlo = await mk('Carlo', 'Mendoza', '1985-09-30', 'Male', { email: 'carlo.demo@example.com', phone: '0918-222-3333', medicalHistory: 'Hypertension', dentalChart: { '46': 'Crown' } });
+  const maria = await mk('Maria', 'Santos', '1990-05-12', 'Female', { email: 'maria.demo@example.com', phone: '0917-111-2222', allergies: 'Penicillin', dentalChart: { '16': 'Co', '36': 'D', '18': 'XO', '55': 'X' }, religion: 'Catholic', nationality: 'Filipino', occupation: 'Teacher', medical: { q: { goodHealth: 'yes', tobacco: 'no', allergic: 'yes' }, detail: {}, allergies: ['Penicillin, Antibiotics'], conditions: [], pregnant: 'no', nursing: 'no', bloodType: 'O+', bloodPressure: '110/70' }, dentalExam: { examDate: '2026-10-01', xray: ['Panoramic'], perio: ['Gingivitis'], occlusion: [], appliances: [], tmd: [] } });
+  const carlo = await mk('Carlo', 'Mendoza', '1985-09-30', 'Male', { email: 'carlo.demo@example.com', phone: '0918-222-3333', medicalHistory: 'Hypertension', dentalChart: { '46': 'JC' } });
   const liza = await mk('Liza', 'Ramos', '2000-01-18', 'Female', { email: 'liza.demo@example.com', phone: '0919-333-4444' });
   const noel = await mk('Noel', 'Bautista', '1972-11-03', 'Male', { address: null as any, email: null as any, phone: null as any, medicalHistory: 'Diabetes' }); // no contact info
   const joy = await mk('Joy', 'Villanueva', '1998-07-25', 'Female', { email: 'joy.demo@example.com', phone: '0920-444-5555', branchId: 2 });
-  const ben = await mk('Ben', 'Aquino', '2008-02-14', 'Male', { email: 'ben.demo@example.com', phone: '0921-555-6666', dentalChart: { '11': 'Cavity', '21': 'Cavity' } });
+  const ben = await mk('Ben', 'Aquino', '2008-02-14', 'Male', { email: 'ben.demo@example.com', phone: '0921-555-6666', dentalChart: { '11': 'D', '21': 'D' } });
 
   const today = nextOpenDay(todayStr());
   const tomorrow = nextOpenDay(addDays(today, 1));
