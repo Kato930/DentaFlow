@@ -81,6 +81,7 @@ export class MailService {
   }
 
   async sendOtpEmail(
+    
     to: string,
     code: string,
     purpose: 'registration' | 'change_password' | 'reset_password',
@@ -105,34 +106,28 @@ export class MailService {
 
     const details = purposeDetails[purpose];
 
-    return this.transporter.sendMail({
-      from: this.config.get<string>('SMTP_FROM'),
-      to,
-      subject: details.subject,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 24px; color: #333;">
-          <h2>${details.heading}</h2>
-
-          <p>Hello,</p>
-          <p>${details.message}</p>
-
-          <div style="background: #f4f4f4; padding: 20px; text-align: center; border-radius: 8px; margin: 24px 0;">
-            <h1 style="letter-spacing: 8px; margin: 0; color: #2563eb;">
-              ${code}
-            </h1>
-          </div>
-
-          <p>This code expires in <strong>5 minutes</strong>.</p>
-
-          <p>If you did not request this code, you can safely ignore this email.</p>
-
-          <hr />
-
-          <p style="font-size: 12px; color: #777;">
-            DentalFlow Automated Email. Please do not reply.
-          </p>
-        </div>
-      `,
-    });
+return this.getTransport().sendMail({
+  from: process.env.MAIL_FROM ||
+    process.env.SMTP_FROM ||
+    `${CLINIC_NAME} <${process.env.SMTP_USER || 'no-reply@localhost'}>`,
+  to,
+  subject: details.subject,
+  html: `
+    <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 24px; color: #333;">
+      <h2>${details.heading}</h2>
+      <p>Hello,</p>
+      <p>${details.message}</p>
+      <div style="background: #f4f4f4; padding: 20px; text-align: center; border-radius: 8px; margin: 24px 0;">
+        <h1 style="letter-spacing: 8px; margin: 0; color: #2563eb;">${code}</h1>
+      </div>
+      <p>This code expires in <strong>5 minutes</strong>.</p>
+      <p>If you did not request this code, you can safely ignore this email.</p>
+      <hr />
+      <p style="font-size: 12px; color: #777;">
+        DentalFlow Automated Email. Please do not reply.
+      </p>
+    </div>
+  `,
+});
   }
 }

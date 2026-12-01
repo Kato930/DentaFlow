@@ -2,9 +2,38 @@ import {
   Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn,
 } from 'typeorm';
 
-export type Role = 'patient' | 'secretary' | 'dentist';
-export type ApptStatus = 'booked' | 'confirmed' | 'cancelled' | 'completed' | 'no_show';
-export type OtpPurpose = | 'registration'| 'change_password'| 'reset_password';
+export type Role = 
+|'patient' 
+| 'secretary' 
+| 'dentist';
+
+export type ApptStatus = 
+|'booked' 
+| 'confirmed' 
+| 'cancelled' 
+| 'completed' 
+| 'no_show';
+
+export type OtpPurpose = 
+| 'registration'
+| 'change_password'
+| 'reset_password';
+
+export type MailKind =
+  | 'confirmation'
+  | 'update'
+  | 'reminder24'
+  | 'reminder48'
+  | 'slot_open'
+  | 'otp'
+  | 'deletion'
+  | 'test';
+
+export type MailStatus =
+  | 'sent'
+  | 'logged'
+  | 'failed'
+  | 'no_contact';
 
 // NOTE: column types are kept portable (varchar/text/int/boolean/simple-json)
 // so the same entities run on Supabase PostgreSQL and on the local sql.js fallback.
@@ -70,8 +99,16 @@ export class Patient {
   @Column({ type: 'text', nullable: true }) allergies: string;
   @Column({ type: 'text', nullable: true }) medicalHistory: string;
   @Column({ type: 'text', nullable: true }) dentalHistory: string;
+  @Column({ type: 'varchar', length: 100, nullable: true })religion: string | null;
+  @Column({ type: 'varchar', length: 100, nullable: true })nationality: string | null;
+  @Column({ type: 'varchar', length: 100, nullable: true })occupation: string | null;
+
   // FDI tooth number -> condition, e.g. { "11": "Cavity", "36": "Filled" }
   @Column({ type: 'simple-json', nullable: true }) dentalChart: Record<string, string>;
+    // Clinical records
+  @Column({ type: 'simple-json', nullable: true })medical: Record<string, any> | null;
+  @Column({ type: 'simple-json', nullable: true })dentalExam: Record<string, any> | null;
+  @Column({ type: 'simple-json', nullable: true })consent: Record<string, any> | null;
   @Column({ default: false }) incomplete: boolean; // REQ-21
   @CreateDateColumn() createdAt: Date;
 }
@@ -94,6 +131,10 @@ export class Appointment {
   @Column({ type: 'text', nullable: true }) notes: string;
   @Column({ nullable: true }) createdByUserId: number;
   @Column({ type: 'varchar', nullable: true }) cancelledAt: string | null;
+  @Column({ type: 'varchar', nullable: true })reminder24SentAt: string | null;
+  @Column({ type: 'varchar', nullable: true })reminder48SentAt: string | null;
+  @Column({ default: 0 })riskScore: number;
+  @Column({ default: 'low' })riskLevel: string;
   @CreateDateColumn() createdAt: Date;
 }
 
@@ -110,17 +151,110 @@ export class TreatmentNote {
   @CreateDateColumn() createdAt: Date;
 }
 
+
 @Entity('deletion_requests')
 export class DeletionRequest {
   @PrimaryGeneratedColumn() id: number;
+
   @Column() patientId: number;
   @Column({ type: 'text' }) reason: string;
-  @Column({ type: 'text', nullable: true }) additionalRequests: string;
-  @Column({ default: false }) includeClinicalRecords: boolean;
-  @Column({ default: 'pending' }) status: string; // pending | approved | denied
+  @Column({ type: 'text', nullable: true })
+  additionalRequests: string | null;
+
+  @Column({ default: false })
+  includeClinicalRecords: boolean;
+
+  @Column({ default: 'awaiting_otp' })
+  status: string;
+
+  // Clinical decision
+  @Column({ type: 'varchar', nullable: true })
+  clinicalDecision: string | null;
+
+  // Affidavit
+  @Column({ type: 'varchar', nullable: true })
+  affidavitKey: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  affidavitName: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  affidavitMime: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  affidavitUploadedAt: string | null;
+
+  // OTP
+  @Column({ type: 'varchar', nullable: true })
+  otpHash: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  otpExpiresAt: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  otpSentAt: string | null;
+
+  @Column({ default: 0 })
+  otpAttempts: number;
+
+  @Column({ type: 'varchar', nullable: true })
+  verifiedAt: string | null;
+
+  // Execution
+  @Column({ type: 'varchar', nullable: true })
+  executeAfter: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  completedAt: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  outcome: string | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}
+
+
+
+@Entity('audit_logs')
+export class AuditLog {
+  @PrimaryGeneratedColumn() id: number;
+
+  @Column() action: string;
+
+  @Column({ type: 'int', nullable: true })
+  patientId: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  actorUserId: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  detail: string | null;
+
   @CreateDateColumn() createdAt: Date;
 }
 
+@Entity('mail_log')
+export class MailLog {
+  @PrimaryGeneratedColumn() id: number;
+  @Column()kind: MailKind;
+  @Column({ nullable: true })appointmentId: number | null;
+  @Column({ nullable: true })patientId: number | null;
+  @Column({ type: 'varchar', nullable: true })toEmail: string | null;
+  @Column({ type: 'text' })subject: string;
+  @Column()status: MailStatus;
+  @Column({ type: 'text', nullable: true })error: string | null;
+  @CreateDateColumn()createdAt: Date;
+}
 export const ALL_ENTITIES = [
-  Branch, Service, User, EmailOtp, Patient, Appointment, TreatmentNote, DeletionRequest,
+  Branch,
+  Service,
+  User,
+  EmailOtp,
+  Patient,
+  Appointment,
+  TreatmentNote,
+  DeletionRequest,
+  AuditLog,
+  MailLog,
 ];

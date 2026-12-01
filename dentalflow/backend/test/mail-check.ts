@@ -90,7 +90,7 @@ const check = (name: string, ok: boolean, extra?: any) => {
   s = await reminders.runDue(start - 22 * 3600e3);
   check('a reminder is never sent twice', s.sent === 0 && inbox.length === 1, s);
   const log = await reminders.recentLog();
-  check('mail log records confirmation and reminder as sent', log.filter((l) => l.status === 'sent').length >= 2 && log.some((l) => l.kind === 'reminder_24h'));
+  check('mail log records confirmation and reminder as sent', log.filter((l) => l.status === 'sent').length >= 2 && log.some((l) => l.kind === 'reminder24'));
 
   console.log('48-hour reminder for high-risk (REQ-11)');
   const p2: any = await patients.create(base({ firstName: 'Rico', email: 'rico@example.test' }), { force: true });

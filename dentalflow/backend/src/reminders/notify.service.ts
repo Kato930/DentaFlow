@@ -48,7 +48,7 @@ export class NotifyService {
   async reminder(a: Appointment, hours: 24 | 48) {
     const { patient, m } = await this.context(a);
     const c = reminderMail(m, hours);
-    return this.mail.send({ kind: hours === 24 ? 'reminder_24h' : 'reminder_48h', to: patient?.email, patientId: a.patientId, appointmentId: a.id, ...c });
+    return this.mail.send({ kind: hours === 24 ? 'reminder24' : 'reminder48', to: patient?.email, patientId: a.patientId, appointmentId: a.id, ...c });
   }
 
   /** REQ-07: tell the branch secretaries that a future slot just opened up. */
