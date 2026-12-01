@@ -47,6 +47,4 @@ An AI-Assisted desktop application designed to help dental clinics digitize pati
 
 The system aims to replace traditional paper-based record management with an intelligent digital platform that improves clinic efficiency, reduces administrative workload, and enhances patient care through AI-assisted automation.
 
-
-cool
 ---
