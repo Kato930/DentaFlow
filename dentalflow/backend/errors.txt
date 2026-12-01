@@ -1,0 +1,65 @@
+npm notice run dentalflow-backend@0.1.0 npx
+npm notice run 'tsc' --noEmit --pretty false
+src/deletion/deletion.module.ts(3,23): error TS2305: Module '"../entities"' has no exported member 'AuditLog'.
+src/deletion/deletion.service.ts(8,23): error TS2305: Module '"../entities"' has no exported member 'AuditLog'.
+src/deletion/deletion.service.ts(68,105): error TS2339: Property 'clinicalDecision' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(69,25): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(69,56): error TS2339: Property 'affidavitName' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(70,23): error TS2339: Property 'otpExpiresAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(70,53): error TS2339: Property 'executeAfter' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(70,102): error TS2339: Property 'outcome' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(81,7): error TS2339: Property 'otpHash' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(82,7): error TS2339: Property 'otpExpiresAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(83,7): error TS2339: Property 'otpSentAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(84,7): error TS2339: Property 'otpAttempts' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(110,9): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(110,31): error TS2339: Property 'affidavitName' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(110,60): error TS2339: Property 'affidavitMime' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(110,89): error TS2339: Property 'affidavitUploadedAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(112,9): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(112,32): error TS2339: Property 'affidavitName' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(112,56): error TS2339: Property 'affidavitMime' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(112,80): error TS2339: Property 'affidavitUploadedAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(116,120): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(116,152): error TS2339: Property 'affidavitName' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(134,13): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(135,45): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(135,68): error TS2339: Property 'affidavitMime' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(135,121): error TS2339: Property 'affidavitName' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(142,20): error TS2339: Property 'otpSentAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(142,76): error TS2339: Property 'otpSentAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(153,12): error TS2339: Property 'otpHash' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(153,26): error TS2339: Property 'otpExpiresAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(153,55): error TS2339: Property 'otpExpiresAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(156,11): error TS2339: Property 'otpAttempts' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(160,82): error TS2339: Property 'otpHash' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(162,9): error TS2339: Property 'otpAttempts' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(163,89): error TS2339: Property 'otpAttempts' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(166,29): error TS2339: Property 'otpHash' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(166,47): error TS2339: Property 'verifiedAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(167,7): error TS2339: Property 'executeAfter' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(169,75): error TS2339: Property 'executeAfter' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(170,77): error TS2339: Property 'executeAfter' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(180,31): error TS2339: Property 'otpHash' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(180,49): error TS2339: Property 'completedAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(180,91): error TS2339: Property 'outcome' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(199,23): error TS2339: Property 'affidavitKey' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(200,7): error TS2339: Property 'clinicalDecision' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(202,152): error TS2339: Property 'affidavitName' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(209,90): error TS2339: Property 'executeAfter' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(209,119): error TS2339: Property 'executeAfter' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(217,47): error TS2339: Property 'completedAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(217,89): error TS2339: Property 'outcome' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(219,56): error TS2339: Property 'clinicalDecision' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(247,31): error TS2339: Property 'completedAt' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(248,7): error TS2339: Property 'outcome' does not exist on type 'DeletionRequest'.
+src/deletion/deletion.service.ts(250,62): error TS2339: Property 'outcome' does not exist on type 'DeletionRequest'.
+src/demo-seed.ts(59,216): error TS2353: Object literal may only specify known properties, and 'religion' does not exist in type 'Partial<Patient>'.
+src/mail/mail.controller.ts(18,7): error TS2322: Type '"test"' is not assignable to type 'MailKind'.
+src/patients.ts(118,39): error TS2339: Property 'dentalExam' does not exist on type 'Patient'.
+src/patients.ts(119,36): error TS2339: Property 'consent' does not exist on type 'Patient'.
+src/patients.ts(122,9): error TS2339: Property 'medical' does not exist on type 'Patient'.
+src/reminders/notify.service.ts(51,29): error TS2322: Type '"reminder_24h" | "reminder_48h"' is not assignable to type 'MailKind'.
+  Type '"reminder_24h"' is not assignable to type 'MailKind'. Did you mean '"reminder24"'?
+test/mail-check.ts(50,35): error TS2339: Property 'AuditLog' does not exist on type 'typeof import("/home/pj/Desktop/DentaFlow/dentalflow/backend/src/entities")'.
+test/mail-check.ts(93,133): error TS2367: This comparison appears to be unintentional because the types 'MailKind' and '"reminder_24h"' have no overlap.
