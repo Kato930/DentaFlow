@@ -1,4 +1,7 @@
 node_modules
 dist
 *.sqlite
+.postman
+postman
+credentials.txt
 .env

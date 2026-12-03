@@ -43,6 +43,12 @@ export interface Appt {
   status: 'booked' | 'confirmed' | 'cancelled' | 'completed' | 'no_show';
   patientName: string; patientNo?: string; patientPhone?: string; dentistName: string; serviceName: string;
   noContactInfo: boolean;
+  // staff only (the API hides these from patients)
+  riskScore?: number | null; riskLevel?: 'low' | 'medium' | 'high' | null; reminder24SentAt?: string | null; reminder48SentAt?: string | null;
+}
+export interface MailRow {
+  id: number; kind: string; status: 'sent' | 'logged' | 'failed' | 'no_contact'; toEmail: string | null; subject: string;
+  patientName: string; error: string | null; createdAt: string;
 }
 export interface Patient {
   id: number; patientNo: string; firstName: string; middleName?: string; lastName: string; sex?: string; birthday?: string;
@@ -73,4 +79,23 @@ export function age(birthday?: string) {
   let a = n.getFullYear() - b.getFullYear();
   if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--;
   return String(a);
+}
+
+/** Opens a private file from the API (it needs the login token, so a plain link would not work). */
+export async function openFile(path: string) {
+  const res = await fetch(BASE + path, { headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {} });
+  if (!res.ok) throw new ApiError('Could not open the file.', res.status);
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Reads a chosen file as base64 for upload. */
+export function readFileBase64(f: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+    fr.onerror = () => reject(new Error('Could not read the file.'));
+    fr.readAsDataURL(f);
+  });
 }

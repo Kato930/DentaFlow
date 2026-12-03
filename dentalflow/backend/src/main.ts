@@ -2,6 +2,7 @@ import 'dotenv/config'; // must stay first: loads backend/.env before app.module
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -14,7 +15,8 @@ export async function createApp() {
       throw new Error('JWT_SECRET must be set to a long random string (24+ characters) in production.');
     }
   }
-  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'log'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
+  app.useBodyParser('json', { limit: '5mb' }); // affidavit uploads arrive as base64 (3 MB file max)
   app.setGlobalPrefix('api');
   app.enableCors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : true, credentials: true });
   app.useGlobalPipes(new ValidationPipe({ whitelist: false, transform: true }));

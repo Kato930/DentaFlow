@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Appt, fmtDate, fmtStamp, fmtTime, get, Note, Patient, post, today } from '../api';
+import { Appt, fmtDate, fmtStamp, fmtTime, get, Note, Patient, post, readFileBase64, today } from '../api';
 import { BookingForm, errText, Msg, ReschedulePanel, StatusBadge } from '../components';
 
 function useMine() {
@@ -43,6 +43,9 @@ export function PatientAppointments() {
     if (!confirm('Cancel this appointment?')) return;
     try { await post(`/appointments/${a.id}/cancel`); setInfo('Appointment cancelled.'); load(); } catch (e) { setErr(errText(e)); }
   };
+  const confirmAttendance = async (a: Appt) => {
+    try { await post(`/appointments/${a.id}/confirm`); setInfo('Thank you! Your attendance is confirmed.'); load(); } catch (e) { setErr(errText(e)); }
+  };
   return (
     <>
       <h1>My appointments</h1>
@@ -59,6 +62,7 @@ export function PatientAppointments() {
                   <td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}</td>
                   <td><StatusBadge s={a.status} /></td>
                   <td>{active && <div className="row">
+                    {a.status === 'booked' && <button className="small" onClick={() => confirmAttendance(a)}>Confirm attendance</button>}
                     <button className="small secondary" onClick={() => setEditing(a)}>Reschedule</button>
                     <button className="small danger" onClick={() => cancel(a)}>Cancel</button></div>}</td>
                 </tr>
@@ -76,19 +80,28 @@ export function PatientProfile() {
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
   const [showDel, setShowDel] = useState(false);
-  const [reason, setReason] = useState('');
-  const [extra, setExtra] = useState('');
   const [clinical, setClinical] = useState(false);
-  useEffect(() => { get('/patients/me').then(setP).catch((e) => setErr(errText(e))); }, []);
+  const [file, setFile] = useState<File | null>(null);
+  const [otp, setOtp] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [del, setDel] = useState<{ status: string; executeAfter?: string; otpExpiresAt?: string } | null>(null);
+  const loadDel = () => get('/patients/me/deletion-request').then(setDel).catch(() => undefined);
+  useEffect(() => { get('/patients/me').then(setP).catch((e) => setErr(errText(e))); loadDel(); }, []);
 
-  const requestDelete = async () => {
-    setErr('');
-    try {
-      await post('/patients/me/deletion-request', { reason, additionalRequests: extra, includeClinicalRecords: clinical });
-      setInfo('Your deletion request was submitted. The clinic will review it; some clinical records may be retained as required by law.');
-      setShowDel(false);
-    } catch (e) { setErr(errText(e)); }
+  const run = async (fn: () => Promise<any>, ok?: string) => {
+    setErr(''); setInfo('');
+    try { const r = await fn(); if (ok) setInfo(ok); if (r?.sentTo) setSentTo(r.sentTo); await loadDel(); return r; }
+    catch (e) { setErr(errText(e)); }
   };
+  const startDelete = async () => {
+    if (clinical && !file) { setErr('Please attach your signed affidavit of deletion.'); return; }
+    if (file && file.size > 3 * 1024 * 1024) { setErr('The affidavit file is too large. The limit is 3 MB.'); return; }
+    const affidavit = clinical && file ? { fileName: file.name, mime: file.type, data: await readFileBase64(file) } : undefined;
+    await run(() => post('/patients/me/deletion-request', { includeClinicalRecords: clinical, affidavit }), 'We emailed you a 6-digit code.');
+  };
+  const verify = async () => { const r = await run(() => post('/patients/me/deletion-request/verify', { otp }), 'Verified. Please stop using this account while the request is held.'); if (r) { setOtp(''); setShowDel(false); } };
+  const resend = () => run(() => post('/patients/me/deletion-request/resend'), 'A new code was sent.');
+  const cancelDelete = () => { if (confirm('Cancel the deletion request and keep your account?')) run(() => post('/patients/me/deletion-request/cancel'), 'Deletion cancelled. Your account stays active.'); };
 
   return (
     <>
@@ -111,14 +124,37 @@ export function PatientProfile() {
           </div>
           <div className="card">
             <h2>Privacy</h2>
-            <p className="muted">You may request deletion of your account and personal information. Records the clinic is legally required to keep will be retained.</p>
-            {!showDel ? <button className="danger" onClick={() => setShowDel(true)}>Delete patient account</button> : (
+            <p className="muted">You may request deletion of your account and personal information. Deleting your dental records as well needs a signed affidavit of deletion. Records the clinic is legally required to keep will be retained without your name.</p>
+            {del?.status === 'pending' ? (
               <>
-                <div className="field"><label className="req">Reason for deletion</label><textarea value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-                <div className="field"><label>Additional requests</label><textarea value={extra} onChange={(e) => setExtra(e.target.value)} /></div>
-                <label><input type="checkbox" style={{ width: 'auto' }} checked={clinical} onChange={(e) => setClinical(e.target.checked)} /> Also request deletion of clinical records (may be partially denied; cannot be recovered)</label>
+                <Msg kind="ok">Your deletion request is verified and on hold until {del.executeAfter ? fmtStamp(del.executeAfter) : 'the holding period ends'}. Please stop using the account. You can still cancel before then.</Msg>
+                <button className="secondary" onClick={cancelDelete}>Cancel deletion request</button>
+              </>
+            ) : del?.status === 'awaiting_otp' ? (
+              <>
+                <p>Enter the 6-digit code we emailed{sentTo ? ` to ${sentTo}` : ''}. It expires in 10 minutes.</p>
+                <div className="row">
+                  <input style={{ maxWidth: 160, letterSpacing: '.3em', fontSize: '1.2rem' }} inputMode="numeric" maxLength={6} placeholder="000000" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} autoFocus />
+                  <button className="danger" onClick={verify} disabled={otp.length !== 6}>Verify and confirm deletion</button>
+                  <button className="secondary" onClick={resend}>Resend code</button>
+                  <button className="secondary" onClick={cancelDelete}>Cancel</button>
+                </div>
+              </>
+            ) : !showDel ? <button className="danger" onClick={() => setShowDel(true)}>Delete patient account</button> : (
+              <>
+                <div className="field">
+                  <label><input type="radio" name="scope" style={{ width: 'auto' }} checked={!clinical} onChange={() => setClinical(false)} /> <b>Delete my profile only.</b> Your treatment records stay with the clinic, without your name. We will email you a code to confirm.</label><br />
+                  <label><input type="radio" name="scope" style={{ width: 'auto' }} checked={clinical} onChange={() => setClinical(true)} /> <b>Delete my profile and my dental records.</b> This cannot be undone and needs a signed affidavit of deletion.</label>
+                </div>
+                {clinical && (
+                  <div className="field">
+                    <label className="req">Signed affidavit of deletion</label>
+                    <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                    <p className="muted">Upload a scan or clear photo of your signed affidavit (PDF, JPG or PNG, up to 3 MB). The clinic checks it before any dental record is deleted, and keeps it on file as proof of your request.</p>
+                  </div>
+                )}
                 <div className="row" style={{ marginTop: '.8rem' }}>
-                  <button className="danger" onClick={requestDelete}>Confirm deletion request</button>
+                  <button className="danger" onClick={startDelete} disabled={clinical && !file}>Send me a verification code</button>
                   <button className="secondary" onClick={() => setShowDel(false)}>Cancel</button>
                 </div>
               </>

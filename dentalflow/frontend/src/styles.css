@@ -50,6 +50,10 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .badge.confirmed, .badge.completed { background: var(--ok-soft); color: var(--ok); }
 .badge.cancelled, .badge.no_show { background: var(--bad-soft); color: var(--bad); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.bad { background: var(--bad-soft); color: var(--bad); }
+.badge.sent, .badge.logged { background: var(--ok-soft); color: var(--ok); }
+.badge.failed { background: var(--bad-soft); color: var(--bad); }
+.badge.no_contact { background: var(--warn-soft); color: var(--warn); }
 
 .alert { padding: .6rem .9rem; border-radius: 8px; margin-bottom: .8rem; font-size: .92rem; }
 .alert.error { background: var(--bad-soft); color: var(--bad); }
@@ -85,3 +89,42 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .tooth.has { background: var(--warn-soft); border-color: var(--warn); }
 .note { border-left: 3px solid var(--brand); padding: .3rem .8rem; margin-bottom: .8rem; background: #fafcfc; }
 .empty { text-align: center; color: var(--muted); padding: 1.2rem; }
+
+/* PDA dental chart + forms */
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .25rem .8rem; margin: .3rem 0; }
+.checks label, .legend-row { display: flex; align-items: center; gap: .35rem; font-weight: 400; }
+.legend-row { margin: .2rem 0; }
+.yesno { display: inline-flex; gap: .8rem; align-items: center; }
+.yesno label { display: inline-flex; align-items: center; gap: .25rem; font-weight: 400; }
+.consent-row { display: flex; gap: .6rem; align-items: flex-start; margin: .5rem 0; font-weight: 400; }
+.chart-wrap { overflow-x: auto; padding: .4rem 0; }
+.chart-side { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted, #6b7c85); min-width: 900px; }
+.chart-cap { text-align: center; font-size: .7rem; color: var(--muted, #6b7c85); margin: .5rem 0 .2rem; min-width: 900px; }
+.chart-divider { border: 0; border-top: 2px solid var(--line, #d7e0e4); margin: .35rem 0; min-width: 900px; }
+.arch { display: flex; min-width: 900px; margin: .2rem 0; }
+.arch .half { flex: 1; display: flex; gap: .25rem; }
+.arch .half.r { justify-content: flex-end; }
+.arch .half.l { justify-content: flex-start; }
+.arch .mid { width: 2px; background: var(--ink, #2c3e46); margin: 0 .4rem; }
+.tooth-btn { width: 52px; min-height: 48px; padding: .15rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; border: 1px solid var(--line, #d7e0e4); border-radius: 6px; background: #fff; color: inherit; font-size: .72rem; cursor: pointer; }
+.tooth-btn b { font-size: .75rem; }
+.tooth-btn span { font-weight: 600; line-height: 1.1; word-break: break-word; }
+.tooth-btn.has { background: var(--warn-soft); border-color: var(--warn); }
+.tooth-btn.sel { outline: 2px solid var(--brand); }
+.legend { font-size: .85rem; }
+
+/* terms + privacy */
+.policy { font-size: .95rem; line-height: 1.55; }
+.policy h2 { margin: .6rem 0 .3rem; }
+.policy ul { padding-left: 1.2rem; margin: .3rem 0; }
+.policy li { margin: .25rem 0; }
+.policy-link { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.policy-link:hover { color: var(--brand-dark); }
+.auth-foot { text-align: center; font-size: .85rem; margin-top: .6rem; }
+.agree-row { display: flex; gap: .55rem; align-items: flex-start; margin: .8rem 0; }
+.agree-row input { width: auto; margin-top: .25rem; }
+.modal-back { position: fixed; inset: 0; background: rgba(15, 30, 36, .55); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+.modal { background: #fff; border-radius: 12px; width: min(760px, 100%); max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); }
+.modal-head { padding: 1rem 1.2rem; border-bottom: 1px solid var(--line, #d7e0e4); }
+.modal-body { padding: 1rem 1.2rem; overflow-y: auto; }
+.modal-foot { padding: .8rem 1.2rem; border-top: 1px solid var(--line, #d7e0e4); text-align: right; }

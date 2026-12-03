@@ -3,9 +3,10 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Role } from './api';
 import { homeFor, useAuth } from './auth';
 import { Layout } from './components';
+import { TermsPage } from './policy';
 import { Login, Register } from './pages/auth';
 import { PatientAppointments, PatientBook, PatientHome, PatientProfile } from './pages/patient';
-import { DentistSchedule, PatientsPage, SecretaryBook, SecretaryDashboard, SecretarySchedule } from './pages/staff';
+import { DentistSchedule, PatientsPage, SecretaryDashboard, SecretarySchedule } from './pages/staff';
 
 function Guard({ role, children }: { role: Role; children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -22,6 +23,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/terms" element={<TermsPage />} />
 
       <Route path="/patient" element={<Guard role="patient"><Layout links={[['/patient', 'Home'], ['/patient/book', 'Book'], ['/patient/appointments', 'My appointments'], ['/patient/profile', 'My profile']]} /></Guard>}>
         <Route index element={<PatientHome />} />
@@ -30,10 +32,9 @@ export default function App() {
         <Route path="profile" element={<PatientProfile />} />
       </Route>
 
-      <Route path="/secretary" element={<Guard role="secretary"><Layout links={[['/secretary', 'Dashboard'], ['/secretary/schedule', 'Schedule'], ['/secretary/book', 'Book for patient'], ['/secretary/patients', 'Patients']]} /></Guard>}>
+      <Route path="/secretary" element={<Guard role="secretary"><Layout links={[['/secretary', 'Dashboard'], ['/secretary/schedule', 'Schedule'], ['/secretary/patients', 'Patients']]} /></Guard>}>
         <Route index element={<SecretaryDashboard />} />
         <Route path="schedule" element={<SecretarySchedule />} />
-        <Route path="book" element={<SecretaryBook />} />
         <Route path="patients" element={<PatientsPage role="secretary" />} />
       </Route>
 
