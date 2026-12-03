@@ -27,7 +27,7 @@ async function bootstrap() {
   const app = await createApp();
   const port = Number(process.env.PORT) || 3000;
   await app.listen(port);
-  console.log(`DentalFlow API running on http://localhost:${port}/api`);
+  console.log(`DentaFlow API running on http://localhost:${port}/api`);
 }
 
 if (require.main === module) bootstrap();

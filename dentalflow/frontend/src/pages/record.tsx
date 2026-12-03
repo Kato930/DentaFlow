@@ -63,7 +63,11 @@ function useSave(patientId: number, onSaved: Saved) {
   const [busy, setBusy] = useState(false);
   const save = async (body: object) => {
     setErr(''); setInfo(''); setBusy(true);
-    try { await patch(`/patients/${patientId}/clinical`, body); setInfo('Record Updated'); onSaved(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+    try {
+      await patch(`/patients/${patientId}/clinical`, body);
+      setInfo(`Record Updated · ${new Date().toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })}`);
+      onSaved();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
   return { err, info, busy, save };
 }

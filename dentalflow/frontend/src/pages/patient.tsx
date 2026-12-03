@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Appt, fmtDate, fmtStamp, fmtTime, get, Note, Patient, post, readFileBase64, today } from '../api';
+import { Appt, broadcastApptChange, fmtDate, fmtStamp, fmtTime, get, Note, Patient, post, readFileBase64, subscribeApptChanges, today } from '../api';
 import { BookingForm, errText, Msg, ReschedulePanel, StatusBadge } from '../components';
 
 function useMine() {
   const [rows, setRows] = useState<Appt[] | null>(null);
   const [err, setErr] = useState('');
   const load = useCallback(() => { get<Appt[]>('/appointments/mine').then(setRows).catch((e) => setErr(errText(e))); }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 3000);
+    const unsub = subscribeApptChanges(load);
+    return () => { clearInterval(t); unsub(); };
+  }, [load]);
   return { rows, err, load, setErr };
 }
 
 export function PatientHome() {
   const { rows, err } = useMine();
-  const upcoming = (rows || []).filter((a) => ['booked', 'confirmed'].includes(a.status) && a.date >= today()).reverse();
+  const upcoming = (rows || []).filter((a) => ['scheduled', 'booked', 'confirmed'].includes(a.status) && a.date >= today()).reverse();
   return (
     <>
       <div className="row between"><h1>Welcome</h1><Link className="btn" to="book">Book an appointment</Link></div>
@@ -22,7 +27,7 @@ export function PatientHome() {
         <h2>Upcoming appointments</h2>
         {rows === null ? <p className="muted">Loading…</p> : upcoming.length === 0 ? <div className="empty">You have no upcoming appointments.</div> : (
           <table><tbody>{upcoming.map((a) => (
-            <tr key={a.id}><td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}</td><td><StatusBadge s={a.status} /></td></tr>
+            <tr key={a.id}><td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}{a.branchName ? ` · ${a.branchName}` : ''}</td><td><StatusBadge s={a.status} /></td></tr>
           ))}</tbody></table>
         )}
       </div>
@@ -41,10 +46,10 @@ export function PatientAppointments() {
 
   const cancel = async (a: Appt) => {
     if (!confirm('Cancel this appointment?')) return;
-    try { await post(`/appointments/${a.id}/cancel`); setInfo('Appointment cancelled.'); load(); } catch (e) { setErr(errText(e)); }
+    try { await post(`/appointments/${a.id}/cancel`); broadcastApptChange(); setInfo('Appointment cancelled.'); load(); } catch (e) { setErr(errText(e)); }
   };
   const confirmAttendance = async (a: Appt) => {
-    try { await post(`/appointments/${a.id}/confirm`); setInfo('Thank you! Your attendance is confirmed.'); load(); } catch (e) { setErr(errText(e)); }
+    try { await post(`/appointments/${a.id}/confirm`); broadcastApptChange(); setInfo('Thank you! Your attendance is confirmed.'); load(); } catch (e) { setErr(errText(e)); }
   };
   return (
     <>
@@ -54,15 +59,15 @@ export function PatientAppointments() {
       <div className="card">
         {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? <div className="empty">No appointments yet.</div> : (
           <table>
-            <thead><tr><th>Date</th><th>Time</th><th>Service</th><th>Dentist</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Date</th><th>Time</th><th>Service</th><th>Dentist / Branch</th><th>Status</th><th></th></tr></thead>
             <tbody>{rows.map((a) => {
-              const active = ['booked', 'confirmed'].includes(a.status) && a.date >= today();
+              const active = ['scheduled', 'booked', 'confirmed'].includes(a.status) && a.date >= today();
               return (
                 <tr key={a.id}>
-                  <td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}</td>
+                  <td>{fmtDate(a.date)}</td><td>{fmtTime(a.startTime)}</td><td>{a.serviceName}</td><td>{a.dentistName}{a.branchName ? ` · ${a.branchName}` : ''}</td>
                   <td><StatusBadge s={a.status} /></td>
                   <td>{active && <div className="row">
-                    {a.status === 'booked' && <button className="small" onClick={() => confirmAttendance(a)}>Confirm attendance</button>}
+                    {['booked', 'scheduled'].includes(a.status) && <button className="small" onClick={() => confirmAttendance(a)}>Confirm attendance</button>}
                     <button className="small secondary" onClick={() => setEditing(a)}>Reschedule</button>
                     <button className="small danger" onClick={() => cancel(a)}>Cancel</button></div>}</td>
                 </tr>
@@ -81,10 +86,11 @@ export function PatientProfile() {
   const [info, setInfo] = useState('');
   const [showDel, setShowDel] = useState(false);
   const [clinical, setClinical] = useState(false);
+  const [reason, setReason] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [otp, setOtp] = useState('');
   const [sentTo, setSentTo] = useState('');
-  const [del, setDel] = useState<{ status: string; executeAfter?: string; otpExpiresAt?: string } | null>(null);
+  const [del, setDel] = useState<{ status: string; executeAfter?: string; otpExpiresAt?: string; upcomingAppointmentsCount?: number } | null>(null);
   const loadDel = () => get('/patients/me/deletion-request').then(setDel).catch(() => undefined);
   useEffect(() => { get('/patients/me').then(setP).catch((e) => setErr(errText(e))); loadDel(); }, []);
 
@@ -97,7 +103,15 @@ export function PatientProfile() {
     if (clinical && !file) { setErr('Please attach your signed affidavit of deletion.'); return; }
     if (file && file.size > 3 * 1024 * 1024) { setErr('The affidavit file is too large. The limit is 3 MB.'); return; }
     const affidavit = clinical && file ? { fileName: file.name, mime: file.type, data: await readFileBase64(file) } : undefined;
-    await run(() => post('/patients/me/deletion-request', { includeClinicalRecords: clinical, affidavit }), 'We emailed you a 6-digit code.');
+    await run(
+      () => post('/patients/me/deletion-request', {
+        scope: clinical ? 'profile_and_records' : 'profile_only',
+        includeClinicalRecords: clinical,
+        reason: reason.trim(),
+        affidavit,
+      }),
+      'We emailed you a 6-digit code.',
+    );
   };
   const verify = async () => { const r = await run(() => post('/patients/me/deletion-request/verify', { otp }), 'Verified. Please stop using this account while the request is held.'); if (r) { setOtp(''); setShowDel(false); } };
   const resend = () => run(() => post('/patients/me/deletion-request/resend'), 'A new code was sent.');
@@ -127,7 +141,13 @@ export function PatientProfile() {
             <p className="muted">You may request deletion of your account and personal information. Deleting your dental records as well needs a signed affidavit of deletion. Records the clinic is legally required to keep will be retained without your name.</p>
             {del?.status === 'pending' ? (
               <>
-                <Msg kind="ok">Your deletion request is verified and on hold until {del.executeAfter ? fmtStamp(del.executeAfter) : 'the holding period ends'}. Please stop using the account. You can still cancel before then.</Msg>
+                <Msg kind="ok">
+                  Your deletion request is verified and on hold until {del.executeAfter ? fmtStamp(del.executeAfter) : 'the holding period ends'}.
+                  {typeof del.upcomingAppointmentsCount === 'number' && del.upcomingAppointmentsCount > 0
+                    ? ` ${del.upcomingAppointmentsCount} upcoming appointment(s) will be automatically cancelled and released when deletion completes.`
+                    : ''}
+                  {' '}Please stop using the account. You can still cancel before then.
+                </Msg>
                 <button className="secondary" onClick={cancelDelete}>Cancel deletion request</button>
               </>
             ) : del?.status === 'awaiting_otp' ? (
@@ -142,6 +162,10 @@ export function PatientProfile() {
               </>
             ) : !showDel ? <button className="danger" onClick={() => setShowDel(true)}>Delete patient account</button> : (
               <>
+                <div className="field">
+                  <label>Reason for account deletion</label>
+                  <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional: share why you are requesting deletion" />
+                </div>
                 <div className="field">
                   <label><input type="radio" name="scope" style={{ width: 'auto' }} checked={!clinical} onChange={() => setClinical(false)} /> <b>Delete my profile only.</b> Your treatment records stay with the clinic, without your name. We will email you a code to confirm.</label><br />
                   <label><input type="radio" name="scope" style={{ width: 'auto' }} checked={clinical} onChange={() => setClinical(true)} /> <b>Delete my profile and my dental records.</b> This cannot be undone and needs a signed affidavit of deletion.</label>

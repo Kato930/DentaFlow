@@ -26,6 +26,13 @@ export function confirmationMail(a: ApptMail, highRisk: boolean, updated = false
   };
 }
 
+export function cancellationMail(a: ApptMail) {
+  return {
+    subject: `Appointment cancelled (${a.reference})`,
+    text: `Hello ${a.patientName},\n\nYour dental appointment has been cancelled and the time slot has been released.\n\n${details(a)}\n\nIf you would like to book another visit, please log in to your DentaFlow account or call the clinic at ${a.branchPhone}.\n\n${CLINIC_NAME}`,
+  };
+}
+
 export function reminderMail(a: ApptMail, hours: 24 | 48) {
   return {
     subject: `Reminder: your dental appointment on ${a.date} (${a.reference})`,
@@ -58,5 +65,13 @@ export function deletionProceedMail(name: string, clinicalNote: string) {
   return {
     subject: 'Your account deletion is going ahead',
     text: `Hello ${name},\n\nThe holding period has ended and your account deletion is now being carried out: your account login and personal details are being removed.\n\n${clinicalNote}\n\n${CLINIC_NAME}`,
+  };
+}
+
+export function deletionRejectedMail(name: string, reason?: string) {
+  const detail = reason?.trim() ? `\n\nReason provided by the clinic: ${reason.trim()}` : '';
+  return {
+    subject: 'Update on your account deletion request',
+    text: `Hello ${name},\n\nYour account deletion request has been reviewed and rejected by the clinic. Your account and records remain active.${detail}\n\nIf you have questions, please contact the clinic directly.\n\n${CLINIC_NAME}`,
   };
 }

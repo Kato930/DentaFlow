@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
  */
 export const POLICY_VERSION = '2026-11-25';
 const CLINIC = {
-  name: 'DentalFlow Dental Clinic',
+  name: 'DentaFlow Dental Clinic',
   address: '[clinic address]',
   dpoName: '[Data Protection Officer]',
   dpoEmail: '[dpo@clinic-email]',
@@ -22,7 +22,7 @@ export function PolicyContent() {
       <p className="muted">Version {POLICY_VERSION}. Effective {POLICY_VERSION}.</p>
 
       <h2>Part 1: Terms and Conditions</h2>
-      <p>These terms explain how you may use the {CLINIC.name} patient portal (“DentalFlow”). By creating an account you agree to them.</p>
+      <p>These terms explain how you may use the {CLINIC.name} patient portal (“DentaFlow”). By creating an account you agree to them.</p>
 
       <H>1. Your account</H>
       <p>Give us true and complete details, and keep your email and password to yourself. You are responsible for what happens under your account. Tell us right away if you think someone else has used it.</p>
@@ -122,7 +122,10 @@ export function PolicyModal({ onClose }: { onClose: () => void }) {
 export function TermsPage() {
   return (
     <div className="auth-wrap" style={{ maxWidth: 760 }}>
-      <div className="brand">🦷 DentalFlow</div>
+      <div className="brand">
+        <img src="/dentaflow-logo.jpg" alt="DentaFlow" />
+        <span className="brand-sub">Clinic Management System</span>
+      </div>
       <div className="card">
         <h1 style={{ marginTop: 0 }}>Terms and Conditions and Privacy Policy</h1>
         <PolicyContent />

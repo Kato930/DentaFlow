@@ -1,0 +1,14 @@
+project_id = "dentalflow"
+
+[db]
+major_version = 15
+
+[storage]
+enabled = true
+file_size_limit = "3MiB"
+
+[storage.buckets.affidavits]
+public = false
+file_size_limit = "3MiB"
+allowed_mime_types = ["application/pdf", "image/jpeg", "image/png"]
+objects_path = "./storage/affidavits"

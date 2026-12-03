@@ -81,53 +81,85 @@ export class MailService {
   }
 
   async sendOtpEmail(
-    
     to: string,
     code: string,
     purpose: 'registration' | 'change_password' | 'reset_password',
   ) {
     const purposeDetails = {
       registration: {
-        subject: 'Verify Your DentalFlow Account',
+        subject: 'Verify Your DentaFlow Account',
         heading: 'Email Verification',
-        message: 'Use this code to verify your DentalFlow account.',
+        message: 'Use this code to verify your DentaFlow account.',
       },
       change_password: {
-        subject: 'DentalFlow Password Change Verification',
+        subject: 'DentaFlow Password Change Verification',
         heading: 'Password Change Request',
         message: 'Use this code to authorize your password change.',
       },
       reset_password: {
-        subject: 'DentalFlow Password Reset',
+        subject: 'DentaFlow Password Reset',
         heading: 'Password Reset Request',
-        message: 'Use this code to reset your DentalFlow password.',
+        message: 'Use this code to reset your DentaFlow password.',
       },
     };
 
     const details = purposeDetails[purpose];
+    let status: MailStatus;
+    let error: string | null = null;
 
-return this.getTransport().sendMail({
-  from: process.env.MAIL_FROM ||
-    process.env.SMTP_FROM ||
-    `${CLINIC_NAME} <${process.env.SMTP_USER || 'no-reply@localhost'}>`,
-  to,
-  subject: details.subject,
-  html: `
-    <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 24px; color: #333;">
-      <h2>${details.heading}</h2>
-      <p>Hello,</p>
-      <p>${details.message}</p>
-      <div style="background: #f4f4f4; padding: 20px; text-align: center; border-radius: 8px; margin: 24px 0;">
-        <h1 style="letter-spacing: 8px; margin: 0; color: #2563eb;">${code}</h1>
-      </div>
-      <p>This code expires in <strong>5 minutes</strong>.</p>
-      <p>If you did not request this code, you can safely ignore this email.</p>
-      <hr />
-      <p style="font-size: 12px; color: #777;">
-        DentalFlow Automated Email. Please do not reply.
-      </p>
-    </div>
-  `,
-});
+    if (!this.configured) {
+      status = 'logged';
+      this.log.log(`[no SMTP configured] OTP (${purpose}) To: ${to} | Code: ${code}`);
+    } else {
+      try {
+        await this.getTransport().sendMail({
+          from:
+            process.env.MAIL_FROM ||
+            process.env.SMTP_FROM ||
+            `${CLINIC_NAME} <${process.env.SMTP_USER || 'no-reply@localhost'}>`,
+          to,
+          subject: details.subject,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 24px; color: #0A2558;">
+              <h2>${details.heading}</h2>
+              <p>Hello,</p>
+              <p>${details.message}</p>
+              <div style="background: #F4F8FA; border: 1px solid #E2EEF2; padding: 20px; text-align: center; border-radius: 12px; margin: 24px 0;">
+                <h1 style="letter-spacing: 8px; margin: 0; color: #0E7C86;">${code}</h1>
+              </div>
+              <p>This code expires in <strong>5 minutes</strong>.</p>
+              <p>If you did not request this code, you can safely ignore this email.</p>
+              <hr />
+              <p style="font-size: 12px; color: #64748b;">
+                DentaFlow Automated Email. Please do not reply.
+              </p>
+            </div>
+          `,
+        });
+        status = 'sent';
+      } catch (e: any) {
+        status = 'failed';
+        error = String(e?.message || e).slice(0, 500);
+        this.log.warn(`OTP email to ${to} failed: ${error}`);
+      }
+    }
+
+    try {
+      await this.logs.save(
+        this.logs.create({
+          kind: 'otp',
+          appointmentId: null,
+          patientId: null,
+          toEmail: to,
+          subject: details.subject,
+          status,
+          error,
+        }),
+      );
+    } catch (e: any) {
+      this.log.warn(`Could not write mail log: ${e?.message}`);
+    }
+
+    return status;
   }
 }

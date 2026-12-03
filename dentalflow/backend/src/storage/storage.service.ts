@@ -12,7 +12,9 @@ import * as path from 'path';
 export class StorageService {
   private get url() { return (process.env.SUPABASE_URL || '').replace(/\/+$/, ''); }
   private get key() { return process.env.SUPABASE_SERVICE_ROLE_KEY || ''; }
-  private get bucket() { return process.env.SUPABASE_BUCKET || 'affidavits'; }
+  private get bucket() {
+    return process.env.SUPABASE_AFFIDAVIT_BUCKET || process.env.SUPABASE_BUCKET || 'affidavits';
+  }
   private localDir = path.resolve(__dirname, '../../uploads');
 
   get usesSupabase() { return !!(this.url && this.key); }

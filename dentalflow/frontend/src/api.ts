@@ -1,4 +1,7 @@
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api';
+const BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+  (import.meta.env.VITE_API_URL as string | undefined) ||
+  '/api';
 
 export type Role = 'patient' | 'secretary' | 'dentist';
 export interface User { id: number; email: string; role: Role; firstName: string; lastName: string; branchId?: number }
@@ -40,11 +43,40 @@ export const patch = <T = any>(p: string, b?: unknown) => api<T>('PATCH', p, b ?
 export interface Appt {
   id: number; reference: string; patientId: number; dentistId: number; serviceId: number; branchId: number;
   date: string; startTime: string; endTime: string;
-  status: 'booked' | 'confirmed' | 'cancelled' | 'completed' | 'no_show';
+  status: 'scheduled' | 'booked' | 'confirmed' | 'cancelled' | 'completed' | 'no_show';
   patientName: string; patientNo?: string; patientPhone?: string; dentistName: string; serviceName: string;
+  branchName?: string; reasonForVisit?: string | null; notes?: string | null;
   noContactInfo: boolean;
   // staff only (the API hides these from patients)
   riskScore?: number | null; riskLevel?: 'low' | 'medium' | 'high' | null; reminder24SentAt?: string | null; reminder48SentAt?: string | null;
+}
+
+const APPT_EVENT = 'dentalflow:appointments-changed';
+export function broadcastApptChange() {
+  try {
+    window.dispatchEvent(new CustomEvent(APPT_EVENT));
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('dentalflow_appointments');
+      ch.postMessage('changed');
+      ch.close();
+    }
+  } catch { /* ignore */ }
+}
+
+export function subscribeApptChanges(cb: () => void): () => void {
+  const onWin = () => cb();
+  window.addEventListener(APPT_EVENT, onWin);
+  let ch: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      ch = new BroadcastChannel('dentalflow_appointments');
+      ch.onmessage = () => cb();
+    }
+  } catch { /* ignore */ }
+  return () => {
+    window.removeEventListener(APPT_EVENT, onWin);
+    try { ch?.close(); } catch { /* ignore */ }
+  };
 }
 export interface MailRow {
   id: number; kind: string; status: 'sent' | 'logged' | 'failed' | 'no_contact'; toEmail: string | null; subject: string;
@@ -52,10 +84,11 @@ export interface MailRow {
 }
 export interface Patient {
   id: number; patientNo: string; firstName: string; middleName?: string; lastName: string; sex?: string; birthday?: string;
-  address?: string; email?: string; phone?: string; allergies?: string; medicalHistory?: string; dentalHistory?: string;
-  dentalChart?: Record<string, string>; incomplete: boolean; branchId?: number;
+  address?: string; email?: string; phone?: string; bloodType?: string; emergencyContactName?: string; emergencyContactNumber?: string;
+  allergies?: string; medicalHistory?: string; dentalHistory?: string;
+  dentalChart?: Record<string, string>; incomplete: boolean; branchId?: number; updatedAt?: string;
 }
-export interface Note { id: number; diagnosis: string; procedure: string; materials?: string; nextSteps?: string; createdAt: string; dentistId: number }
+export interface Note { id: number; diagnosis: string; procedure: string; materials?: string; nextSteps?: string; createdAt: string; dentistId: number; dentistName?: string }
 
 // ---- date helpers (clinic is in the Philippines, UTC+8) ----
 export function today(): string { return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10); }

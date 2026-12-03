@@ -1,18 +1,24 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import * as path from 'path';
-import { AppointmentsController, AppointmentsService } from './appointments';
+import { AiModule } from './ai/ai.module';
+import { AppointmentsModule } from './appointments/appointments.module';
+import { AuditInterceptor } from './audit/audit.interceptor';
+import { AuditModule } from './audit/audit.module';
 import { AuthController, AuthService } from './auth';
-import { AuthGuard } from './common';
+import { JwtAuthGuard, RolesGuard } from './common';
 import { DeletionModule } from './deletion/deletion.module';
 import { MailModule } from './mail/mail.module';
+import { NotesModule } from './notes/notes.module';
+import { PatientsModule } from './patients/patients.module';
+import { PdfModule } from './pdf/pdf.module';
 import { RemindersModule } from './reminders/reminders.module';
+import { ReportsModule } from './reports/reports.module';
 import { RiskModule } from './risk/risk.module';
 import { ALL_ENTITIES } from './entities';
-import { PatientsController, PatientsService } from './patients';
 import { SeedService } from './seed';
 
 // Supabase PostgreSQL when DATABASE_URL is set (production / Vercel);
@@ -40,12 +46,14 @@ const dbConfig: any = process.env.DATABASE_URL
     TypeOrmModule.forRoot(dbConfig),
     TypeOrmModule.forFeature(ALL_ENTITIES),
     JwtModule.register({}),
-    MailModule, RiskModule, RemindersModule, DeletionModule, // feature folders
+    AuditModule, MailModule, RiskModule, RemindersModule, DeletionModule, AppointmentsModule, PatientsModule, NotesModule, PdfModule, AiModule, ReportsModule, // feature folders
   ],
-  controllers: [AuthController, PatientsController, AppointmentsController],
+  controllers: [AuthController],
   providers: [
-    AuthService, PatientsService, AppointmentsService, SeedService,
-    { provide: APP_GUARD, useClass: AuthGuard },
+    AuthService, SeedService,
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })
 export class AppModule {}

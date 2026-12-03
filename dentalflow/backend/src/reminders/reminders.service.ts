@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { todayStr } from '../common';
 import { DeletionService } from '../deletion/deletion.service';
-import { Appointment, MailLog, Patient } from '../entities';
+import { Appointment, MailLog, Patient, ReminderLog } from '../entities';
 import { RiskService, startMs } from '../risk/risk.service';
 import { NotifyService } from './notify.service';
 
@@ -17,6 +17,7 @@ export class RemindersService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(Appointment) private appts: Repository<Appointment>,
     @InjectRepository(MailLog) private logs: Repository<MailLog>,
+    @InjectRepository(ReminderLog) private reminderLogs: Repository<ReminderLog>,
     @InjectRepository(Patient) private patients: Repository<Patient>,
     private notify: NotifyService,
     private risk: RiskService,
@@ -45,8 +46,9 @@ export class RemindersService implements OnApplicationBootstrap {
     try {
       const today = todayStr();
       const upto = new Date(now + 8 * 3600_000 + 3 * 86400_000).toISOString().slice(0, 10);
+      // Skip already-confirmed appointments so confirmed visits never receive duplicate reminders (SPEC.md F2)
       const list = await this.appts.createQueryBuilder('a')
-        .where("a.status IN ('booked','confirmed')").andWhere('a.date >= :today', { today }).andWhere('a.date <= :upto', { upto })
+        .where("a.status IN ('scheduled','booked')").andWhere('a.date >= :today', { today }).andWhere('a.date <= :upto', { upto })
         .orderBy('a.date', 'ASC').addOrderBy('a.startTime', 'ASC').getMany();
       for (const a of list) {
         const hours = (startMs(a.date, a.startTime) - now) / 3600_000;
@@ -89,5 +91,9 @@ export class RemindersService implements OnApplicationBootstrap {
     const ps = ids.length ? await this.patients.find({ where: { id: In(ids) } }) : [];
     const names = new Map(ps.map((p) => [p.id, `${p.firstName} ${p.lastName}`]));
     return rows.map((r) => ({ ...r, patientName: r.patientId ? names.get(r.patientId) || '' : '' }));
+  }
+
+  recentReminderLog(limit = 50) {
+    return this.reminderLogs.find({ order: { id: 'DESC' }, take: limit });
   }
 }

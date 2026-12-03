@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "lint": "tsc -p tsconfig.json --noEmit",
     "start": "ts-node src/main.ts",
     "start:dev": "node --watch -r ts-node/register src/main.ts",
     "start:prod": "node dist/main.js",
     "smoke": "ts-node test/smoke.ts",
+    "seed": "ts-node src/seed-clinic.ts",
     "seed:demo": "ts-node src/demo-seed.ts",
     "mailcheck": "ts-node test/mail-check.ts"
   },

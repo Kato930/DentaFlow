@@ -12,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
 import {
+  IsBoolean,
   IsEmail,
   IsOptional,
   IsString,
@@ -87,6 +88,7 @@ export class RegisterDto {
   sex?: string;
 
   @IsString({ message: 'Please fill in the required fields' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Birthday must be in YYYY-MM-DD format' })
   birthday: string;
 
   @IsOptional()
@@ -99,6 +101,14 @@ export class RegisterDto {
 
   @IsOptional()
   branchId?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  acceptedTerms?: boolean;
+
+  @IsOptional()
+  @IsString()
+  policyVersion?: string;
 }
 
 export class LoginDto {
@@ -171,11 +181,14 @@ export class AuthService {
   ) {}
 
   token(u: User) {
-    const payload: AuthUser = {
+    const payload = {
+      sub: u.id,
+      user_type: u.role,
+      branch_id: u.branchId ?? null,
       id: u.id,
       role: u.role,
       email: u.email,
-      branchId: u.branchId,
+      branchId: u.branchId ?? undefined,
     };
 
     return this.jwt.sign(payload, {
@@ -342,6 +355,23 @@ export class AuthService {
   // ==============================
 
   async register(dto: RegisterDto) {
+    if (
+      !dto.firstName?.trim() ||
+      !dto.lastName?.trim() ||
+      !dto.email?.trim() ||
+      !dto.birthday?.trim() ||
+      !dto.password ||
+      !dto.confirmPassword
+    ) {
+      throw new BadRequestException('Please fill in the required fields');
+    }
+
+    if (!dto.acceptedTerms) {
+      throw new BadRequestException(
+        'Please agree to the Terms and Conditions and Privacy Policy to create an account.',
+      );
+    }
+
     if (!PASSWORD_RULE.test(dto.password)) {
       throw new BadRequestException(PASSWORD_MSG);
     }
@@ -364,10 +394,19 @@ export class AuthService {
         passwordHash: await bcrypt.hash(dto.password, 10),
         role: 'patient',
         firstName: dto.firstName.trim(),
+        middleName: dto.middleName?.trim() || null,
         lastName: dto.lastName.trim(),
+        contactNumber: dto.phone?.trim() || null,
+        address: dto.address?.trim() || null,
+        dateOfBirth: dto.birthday.trim(),
+        sex: dto.sex || null,
+        status: 'active',
         emailVerified: false,
       }),
     );
+
+    const acceptedAt = new Date().toISOString();
+    const policyVersion = dto.policyVersion || '2026-11-25';
 
     // Preserve existing patient-record linking logic
     const patient = await this.patientsSvc.findDuplicate(
@@ -379,22 +418,26 @@ export class AuthService {
     if (patient && !patient.userId) {
       patient.userId = user.id;
       patient.email = patient.email || email;
+      patient.termsAcceptedAt = acceptedAt;
+      patient.policyVersion = policyVersion;
 
       await this.patients.save(patient);
     } else {
       await this.patientsSvc.create({
         userId: user.id,
         branchId: dto.branchId || 1,
-        firstName: dto.firstName,
-        middleName: dto.middleName,
-        lastName: dto.lastName,
+        firstName: dto.firstName.trim(),
+        middleName: dto.middleName?.trim(),
+        lastName: dto.lastName.trim(),
         sex: dto.sex,
-        birthday: dto.birthday,
-        address: dto.address,
+        birthday: dto.birthday.trim(),
+        address: dto.address?.trim(),
         email,
-        phone: dto.phone,
+        phone: dto.phone?.trim(),
         allergies: dto.allergies,
         medicalHistory: dto.medicalHistory,
+        termsAcceptedAt: acceptedAt,
+        policyVersion,
       });
     }
 
@@ -402,6 +445,8 @@ export class AuthService {
 
     return {
       message: 'Registration successful. Please check your email for the verification code.',
+      requiresVerification: true,
+      email,
     };
   }
 
@@ -459,17 +504,25 @@ export class AuthService {
   // ==============================
 
   async login(dto: LoginDto) {
+    if (!dto.email?.trim() || !dto.password) {
+      throw new BadRequestException('Please fill the required fields');
+    }
+
     const user = await this.users.findOne({
       where: {
-        email: (dto.email || '').trim().toLowerCase(),
+        email: dto.email.trim().toLowerCase(),
       },
     });
 
     if (!user || !(await bcrypt.compare(
-      dto.password || '',
+      dto.password,
       user.passwordHash,
     ))) {
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (user.status && user.status !== 'active') {
+      throw new UnauthorizedException('Your account is not active. Please contact the clinic.');
     }
 
     if (!user.emailVerified) {
