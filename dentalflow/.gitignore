@@ -4,4 +4,4 @@ dist
 .postman
 postman
 credentials.txt
-.env
+
