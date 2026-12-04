@@ -1,32 +1,33 @@
+import 'dotenv/config'; // must stay first: loads backend/.env before app.module reads process.env
+import 'reflect-metadata';
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
+const isProd = process.env.NODE_ENV === 'production';
+
 export async function createApp() {
-  const app = await NestFactory.create(AppModule);
-
-  // Keep your existing setup here (CORS, ValidationPipe, global prefix, etc.):
-  app.enableCors();
-  // e.g., app.setGlobalPrefix('api'); (only if you already had it in main.ts)
-
+  if (isProd) {
+    // Vercel's filesystem is read-only, so the local file DB can't work there.
+    if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required in production (Supabase connection string).');
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 24) {
+      throw new Error('JWT_SECRET must be set to a long random string (24+ characters) in production.');
+    }
+  }
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
+  app.useBodyParser('json', { limit: '5mb' }); // affidavit uploads arrive as base64 (3 MB file max)
+  app.setGlobalPrefix('api');
+  app.enableCors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : true, credentials: true });
+  app.useGlobalPipes(new ValidationPipe({ whitelist: false, transform: true }));
   return app;
 }
 
 async function bootstrap() {
   const app = await createApp();
-  await app.listen(process.env.PORT || 3000);
+  const port = Number(process.env.PORT) || 3000;
+  await app.listen(port);
+  console.log(`DentaFlow API running on http://localhost:${port}/api`);
 }
 
-if (!process.env.VERCEL) {
-  bootstrap();
-}
-
-// Fallback in case Vercel invokes src/main.js directly instead of api/index.ts
-let cachedHandler: any;
-export default async function handler(req: any, res: any) {
-  if (!cachedHandler) {
-    const app = await createApp();
-    await app.init();
-    cachedHandler = app.getHttpAdapter().getInstance();
-  }
-  return cachedHandler(req, res);
-}
+if (require.main === module) bootstrap();
